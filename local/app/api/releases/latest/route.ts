@@ -72,7 +72,7 @@ export async function GET() {
 
     const releaseUrl =
       readObjectString(releaseData, "html_url") ??
-      `https://github.com/ccawmiku/subboost-cf-personal/releases/tag/${latestTag}`;
+      `https://github.com/ccawmiku/subboost-cf-private/releases/tag/${latestTag}`;
 
     return response({
       currentVersion,

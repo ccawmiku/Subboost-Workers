@@ -33,6 +33,7 @@ export function PasswordSettings({ active }: { active: boolean }) {
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error || "修改失败");
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Password changes revoke the session; discard authenticated client state.
       window.location.href = "/login";
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "修改失败");
@@ -44,7 +45,7 @@ export function PasswordSettings({ active }: { active: boolean }) {
     <Card>
       <CardHeader><CardTitle className="text-base">更换密码</CardTitle></CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-white/60">修改后所有设备都需要重新登录。开启 TOTP 时请输入当前动态码。</p>
+        <p className="text-sm text-fg-60">修改后所有设备都需要重新登录。开启 TOTP 时请输入当前动态码。</p>
         <PasswordField label="当前密码" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
         <PasswordField label="新密码" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
         <PasswordField label="确认新密码" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />

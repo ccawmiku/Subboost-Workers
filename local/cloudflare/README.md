@@ -2,6 +2,8 @@
 
 面向新用户的完整步骤见 [Cloudflare 部署指南](../../docs/CLOUDFLARE_DEPLOY.md)。此目录包含 Cloudflare Worker、D1 迁移和 Queue 任务实现。Next.js/PostgreSQL 代码仍在 `local/` 中，用于保留原版自部署路径；Cloudflare 个人版使用一个管理员、一个 D1 数据库、一个 Queue 和每五分钟触发的 Cron。
 
+当前同步上游 SubBoost v2.11.0。后续同步时保留本目录与 Vite 的模块替换；新增服务端接口需要兼容 D1 的异步限流与受限网络传输。CI 同时检查原版应用和 Cloudflare 构建。
+
 ## 请求流
 
 - Worker 提供 UI、登录、订阅管理和公开 YAML。

@@ -11,7 +11,7 @@
 3. 下载代码并安装依赖：
 
    ```powershell
-   git clone https://github.com/ccawmiku/subboost-cf-personal.git
+   git clone https://github.com/ccawmiku/subboost-cf-private.git
    cd subboost-cf-personal
    npm ci
    cd local

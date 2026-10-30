@@ -9,7 +9,7 @@ Each installation needs its own Cloudflare Worker, D1 database, and Queue. This 
 Create a [Cloudflare account](https://dash.cloudflare.com/) with access to [Workers](https://developers.cloudflare.com/workers/), [D1](https://developers.cloudflare.com/d1/), and [Queues](https://developers.cloudflare.com/queues/). Install Git and a Node.js version supported by the root `package.json`.
 
 ```powershell
-git clone https://github.com/ccawmiku/subboost-cf-personal.git
+git clone https://github.com/ccawmiku/subboost-cf-private.git
 cd subboost-cf-personal
 npm ci
 cd local

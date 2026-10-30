@@ -67,7 +67,7 @@ export function TotpSettings({ active }: { active: boolean }) {
         <CardTitle className="text-base">动态验证码</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-white/60">{status.enabled ? "已开启。登录时需要密码和验证器中的 6 位动态码，或一枚未使用的恢复码。" : "可选开启 TOTP。启用后会提供一次性恢复码。"}</p>
+        <p className="text-sm text-fg-60">{status.enabled ? "已开启。登录时需要密码和验证器中的 6 位动态码，或一枚未使用的恢复码。" : "可选开启 TOTP。启用后会提供一次性恢复码。"}</p>
         {recoveryCodes.length > 0 ? (
           <div className="rounded-md border border-amber-400/40 bg-amber-400/10 p-3 text-sm">
             <p className="mb-2 text-amber-100">现在保存这些恢复码。每枚只能使用一次，关闭此页面后不会再显示。</p>
@@ -76,7 +76,7 @@ export function TotpSettings({ active }: { active: boolean }) {
           </div>
         ) : null}
         {!status.enabled && enrollment ? (
-          <div className="space-y-2 rounded-md bg-white/5 p-3 text-sm">
+          <div className="space-y-2 rounded-md bg-ink/5 p-3 text-sm">
             <p>在验证器中手动添加以下密钥，再输入动态码确认：</p>
             <code className="block break-all select-all font-mono text-indigo-200">{enrollment.secret}</code>
             <a className="text-indigo-300 underline" href={enrollment.uri}>用此设备的验证器打开</a>

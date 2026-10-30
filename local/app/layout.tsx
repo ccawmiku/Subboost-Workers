@@ -6,6 +6,7 @@ import { MobileNav } from "@subboost/ui/components/layout/mobile-nav";
 import { ScrollLockStabilizer } from "@subboost/ui/components/layout/scroll-lock-stabilizer";
 import { ConfirmDialogHost } from "@subboost/ui/components/ui/confirm-dialog";
 import { Toaster } from "@subboost/ui/components/ui/toaster";
+import { THEME_INIT_SCRIPT } from "@subboost/ui/theme/theme-init-script";
 import { LocalHeader } from "@local/components/local-header";
 import { resolveAppVersionInfo } from "@subboost/server-core/app-version";
 import localPackage from "../package.json";
@@ -48,16 +49,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const configuredSourceUrl = process.env.NEXT_PUBLIC_SOURCE_REPOSITORY_URL?.trim();
   const sourceUrl = configuredSourceUrl?.startsWith("https://")
     ? configuredSourceUrl
-    : "https://github.com/ccawmiku/subboost-cf-personal";
+    : "https://github.com/ccawmiku/subboost-cf-private";
 
   return (
-    <html lang="zh-CN" className="personal-light">
+    <html lang="zh-CN" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="font-sans">
         <ScrollLockStabilizer />
         <div className="min-h-screen bg-gradient-radial flex flex-col">
           <LocalHeader />
           <main className="flex-1 pb-16 md:pb-0">{children}</main>
-          <div className="md:hidden px-4 py-5 text-center text-xs text-white/60">
+          <div className="md:hidden px-4 py-5 text-center text-xs text-fg-60">
             <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
               本版本源码与许可证 (AGPL-3.0)
             </a>

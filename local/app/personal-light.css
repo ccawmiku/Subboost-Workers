@@ -1,8 +1,14 @@
 /* The personal Cloudflare edition uses a soft blush palette with plum ink. */
-html.personal-light {
+html[data-theme="light"] {
   color-scheme: light;
   --background: #fff8fb;
   --foreground: #43283d;
+  --fg: #43283d;
+  --ink: #43283d;
+  --page: #fff8fb;
+  --page-alt: #fff8fb;
+  --heading-from: #61354f;
+  --heading-to: #b52c6c;
   --primary: #bf2f70;
   --primary-hover: #a72360;
   --card: #ffffff;
@@ -65,57 +71,57 @@ html.personal-light {
   --color-violet-200: #6d45af;
 }
 
-html.personal-light body {
+html[data-theme="light"] body {
   background: var(--background);
   color: var(--foreground);
 }
 
-html.personal-light .bg-gradient-radial {
+html[data-theme="light"] .bg-gradient-radial {
   background:
     radial-gradient(ellipse 65% 38% at 48% 0%, rgba(231, 105, 161, .18), transparent 76%),
     radial-gradient(ellipse 36% 34% at 94% 24%, rgba(247, 178, 202, .16), transparent 85%),
     #fff8fb;
 }
 
-html.personal-light .glass-card,
-html.personal-light .glass-card-hover,
-html.personal-light [class~="bg-[#141414]"],
-html.personal-light [class~="bg-[#1a1a1a]"] {
+html[data-theme="light"] .glass-card,
+html[data-theme="light"] .glass-card-hover,
+html[data-theme="light"] [class~="bg-[#141414]"],
+html[data-theme="light"] [class~="bg-[#1a1a1a]"] {
   background-color: rgba(255, 255, 255, .94);
   border-color: #f0dbe6;
   box-shadow: 0 10px 30px rgba(119, 49, 86, .07);
 }
 
-html.personal-light .glass-card-hover:hover {
+html[data-theme="light"] .glass-card-hover:hover {
   background-color: #fdfdff;
   border-color: #e9adc9;
 }
 
-html.personal-light .personal-login-card {
+html[data-theme="light"] .personal-login-card {
   background: #fff;
   border-color: #f0dbe6;
   box-shadow: 0 24px 55px rgba(119, 49, 86, .10);
 }
 
-html.personal-light [class~="bg-black/50"] {
+html[data-theme="light"] [class~="bg-black/50"] {
   background-color: rgba(255, 255, 255, .86);
   border-color: #f1dce6;
   box-shadow: 0 4px 20px rgba(119, 49, 86, .06);
 }
 
-html.personal-light .text-gradient {
+html[data-theme="light"] .text-gradient {
   background-image: linear-gradient(95deg, #61354f, #b52c6c 68%, #d35d91);
 }
 
-html.personal-light .cloudflare-badge,
-html.personal-light .edition-eyebrow {
+html[data-theme="light"] .cloudflare-badge,
+html[data-theme="light"] .edition-eyebrow {
   border: 1px solid #efb5cf;
   background: #ffecf4;
   color: #9f245d;
   box-shadow: 0 3px 12px rgba(191, 47, 112, .08);
 }
 
-html.personal-light .edition-eyebrow {
+html[data-theme="light"] .edition-eyebrow {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
@@ -126,205 +132,205 @@ html.personal-light .edition-eyebrow {
   letter-spacing: .08em;
 }
 
-html.personal-light .btn-primary {
+html[data-theme="light"] .btn-primary {
   background: #bf2f70;
   border-color: #bf2f70;
   color: #fff;
   box-shadow: 0 8px 20px rgba(191, 47, 112, .18);
 }
 
-html.personal-light .btn-primary:hover {
+html[data-theme="light"] .btn-primary:hover {
   background: #a72360;
   border-color: #a72360;
 }
 
-html.personal-light :is(button, a)[class~="bg-primary-500/20"] {
+html[data-theme="light"] :is(button, a)[class~="bg-primary-500/20"] {
   background-color: #bf2f70;
   border-color: #bf2f70;
   color: #fff;
   box-shadow: 0 8px 20px rgba(191, 47, 112, .18);
 }
 
-html.personal-light :is(button, a)[class~="bg-primary-500/20"]:hover {
+html[data-theme="light"] :is(button, a)[class~="bg-primary-500/20"]:hover {
   background-color: #a72360;
   border-color: #a72360;
 }
 
-html.personal-light button[class~="bg-red-500/20"] {
+html[data-theme="light"] button[class~="bg-red-500/20"] {
   background-color: #b1324c;
   border-color: #b1324c;
   color: #fff;
 }
 
-html.personal-light button[class~="bg-red-500/20"]:hover {
+html[data-theme="light"] button[class~="bg-red-500/20"]:hover {
   background-color: #982840;
 }
 
-html.personal-light .input-base,
-html.personal-light input,
-html.personal-light textarea,
-html.personal-light select {
+html[data-theme="light"] .input-base,
+html[data-theme="light"] input,
+html[data-theme="light"] textarea,
+html[data-theme="light"] select {
   color-scheme: light;
 }
 
-html.personal-light .input-base {
+html[data-theme="light"] .input-base {
   background: #fff;
   border-color: #e5c8d7;
   color: #43283d;
 }
 
-html.personal-light input[type="date"] {
+html[data-theme="light"] input[type="date"] {
   color-scheme: light;
   -webkit-text-fill-color: #43283d;
 }
 
-html.personal-light input[type="date"]::-webkit-datetime-edit,
-html.personal-light input[type="date"]::-webkit-datetime-edit-text,
-html.personal-light input[type="date"]::-webkit-datetime-edit-month-field,
-html.personal-light input[type="date"]::-webkit-datetime-edit-day-field,
-html.personal-light input[type="date"]::-webkit-datetime-edit-year-field {
+html[data-theme="light"] input[type="date"]::-webkit-datetime-edit,
+html[data-theme="light"] input[type="date"]::-webkit-datetime-edit-text,
+html[data-theme="light"] input[type="date"]::-webkit-datetime-edit-month-field,
+html[data-theme="light"] input[type="date"]::-webkit-datetime-edit-day-field,
+html[data-theme="light"] input[type="date"]::-webkit-datetime-edit-year-field {
   color: #43283d;
 }
 
-html.personal-light ::selection {
+html[data-theme="light"] ::selection {
   background: #f7bed7;
   color: #43283d;
 }
 
 /* Pale text designed for dark cards needs stronger color on paper. */
-html.personal-light [class~="text-white/25"],
-html.personal-light [class~="text-white/30"],
-html.personal-light [class~="text-white/35"],
-html.personal-light [class~="text-white/40"],
-html.personal-light [class~="text-white/45"],
-html.personal-light [class~="text-white/50"],
-html.personal-light [class~="text-white/55"],
-html.personal-light [class~="placeholder:text-white/40"]::placeholder {
+html[data-theme="light"] [class~="text-white/25"],
+html[data-theme="light"] [class~="text-white/30"],
+html[data-theme="light"] [class~="text-white/35"],
+html[data-theme="light"] [class~="text-white/40"],
+html[data-theme="light"] [class~="text-white/45"],
+html[data-theme="light"] [class~="text-white/50"],
+html[data-theme="light"] [class~="text-white/55"],
+html[data-theme="light"] [class~="placeholder:text-white/40"]::placeholder {
   color: #765b70;
 }
 
-html.personal-light [class~="text-white/60"],
-html.personal-light [class~="text-white/65"],
-html.personal-light [class~="text-white/70"],
-html.personal-light [class~="text-white/75"],
-html.personal-light [class~="text-white/80"],
-html.personal-light [class~="text-white/85"],
-html.personal-light [class~="text-white/90"] {
+html[data-theme="light"] [class~="text-white/60"],
+html[data-theme="light"] [class~="text-white/65"],
+html[data-theme="light"] [class~="text-white/70"],
+html[data-theme="light"] [class~="text-white/75"],
+html[data-theme="light"] [class~="text-white/80"],
+html[data-theme="light"] [class~="text-white/85"],
+html[data-theme="light"] [class~="text-white/90"] {
   color: #674a60;
 }
 
-html.personal-light [class~="hover:text-white/60"]:hover,
-html.personal-light [class~="hover:text-white/70"]:hover {
+html[data-theme="light"] [class~="hover:text-white/60"]:hover,
+html[data-theme="light"] [class~="hover:text-white/70"]:hover {
   color: #51354a;
 }
 
-html.personal-light [class~="bg-white"] {
+html[data-theme="light"] [class~="bg-white"] {
   background-color: #fff;
 }
 
-html.personal-light [class~="from-indigo-500"][class~="to-purple-600"] [class~="text-white"] {
+html[data-theme="light"] [class~="from-indigo-500"][class~="to-purple-600"] [class~="text-white"] {
   color: #fff;
 }
 
-html.personal-light [class~="bg-black/90"],
-html.personal-light [class~="bg-black/95"] {
+html[data-theme="light"] [class~="bg-black/90"],
+html[data-theme="light"] [class~="bg-black/95"] {
   background-color: #fff;
   border: 1px solid #f0dbe6;
   box-shadow: 0 12px 30px rgba(119, 49, 86, .15);
 }
 
-html.personal-light [class~="text-indigo-100"],
-html.personal-light [class~="text-indigo-200"],
-html.personal-light [class~="text-indigo-300"],
-html.personal-light [class~="text-indigo-400"],
-html.personal-light [class~="text-primary-200"] { color: #a72360; }
+html[data-theme="light"] [class~="text-indigo-100"],
+html[data-theme="light"] [class~="text-indigo-200"],
+html[data-theme="light"] [class~="text-indigo-300"],
+html[data-theme="light"] [class~="text-indigo-400"],
+html[data-theme="light"] [class~="text-primary-200"] { color: #a72360; }
 
-html.personal-light [class~="text-amber-100"],
-html.personal-light [class~="text-amber-200"],
-html.personal-light [class~="text-amber-300"],
-html.personal-light [class~="text-amber-400"],
-html.personal-light [class~="text-yellow-300"],
-html.personal-light [class~="text-yellow-400"] { color: #8d5415; }
+html[data-theme="light"] [class~="text-amber-100"],
+html[data-theme="light"] [class~="text-amber-200"],
+html[data-theme="light"] [class~="text-amber-300"],
+html[data-theme="light"] [class~="text-amber-400"],
+html[data-theme="light"] [class~="text-yellow-300"],
+html[data-theme="light"] [class~="text-yellow-400"] { color: #8d5415; }
 
-html.personal-light [class~="text-red-200"],
-html.personal-light [class~="text-red-300"],
-html.personal-light [class~="text-red-400"],
-html.personal-light [class~="text-rose-100"],
-html.personal-light [class~="text-rose-200"],
-html.personal-light [class~="text-rose-300"],
-html.personal-light [class~="text-rose-400"] { color: #b1324c; }
+html[data-theme="light"] [class~="text-red-200"],
+html[data-theme="light"] [class~="text-red-300"],
+html[data-theme="light"] [class~="text-red-400"],
+html[data-theme="light"] [class~="text-rose-100"],
+html[data-theme="light"] [class~="text-rose-200"],
+html[data-theme="light"] [class~="text-rose-300"],
+html[data-theme="light"] [class~="text-rose-400"] { color: #b1324c; }
 
-html.personal-light [class~="text-green-200"],
-html.personal-light [class~="text-green-300"],
-html.personal-light [class~="text-green-400"],
-html.personal-light [class~="text-emerald-100"],
-html.personal-light [class~="text-emerald-200"],
-html.personal-light [class~="text-emerald-300"],
-html.personal-light [class~="text-emerald-400"] { color: #08745c; }
+html[data-theme="light"] [class~="text-green-200"],
+html[data-theme="light"] [class~="text-green-300"],
+html[data-theme="light"] [class~="text-green-400"],
+html[data-theme="light"] [class~="text-emerald-100"],
+html[data-theme="light"] [class~="text-emerald-200"],
+html[data-theme="light"] [class~="text-emerald-300"],
+html[data-theme="light"] [class~="text-emerald-400"] { color: #08745c; }
 
-html.personal-light [class~="text-sky-100"],
-html.personal-light [class~="text-sky-300"],
-html.personal-light [class~="text-sky-400"],
-html.personal-light [class~="text-blue-200"],
-html.personal-light [class~="text-blue-300"] { color: #196a9b; }
+html[data-theme="light"] [class~="text-sky-100"],
+html[data-theme="light"] [class~="text-sky-300"],
+html[data-theme="light"] [class~="text-sky-400"],
+html[data-theme="light"] [class~="text-blue-200"],
+html[data-theme="light"] [class~="text-blue-300"] { color: #196a9b; }
 
 /* Protocol labels need darker ink on the light node rows. */
-html.personal-light .protocol-badge {
+html[data-theme="light"] .protocol-badge {
   background-color: #ebe8ef;
   border-color: #d5cbdc;
   color: #55465e;
   font-weight: 600;
 }
 
-html.personal-light .protocol-badge:is([data-protocol="ss"], [data-protocol="ssr"]) {
+html[data-theme="light"] .protocol-badge:is([data-protocol="ss"], [data-protocol="ssr"]) {
   background-color: #e2edfc;
   border-color: #b8d1ef;
   color: #245b89;
 }
 
-html.personal-light .protocol-badge:is([data-protocol="vmess"], [data-protocol="relay"]) {
+html[data-theme="light"] .protocol-badge:is([data-protocol="vmess"], [data-protocol="relay"]) {
   background-color: #eee5fa;
   border-color: #d6bfe9;
   color: #6b3d96;
 }
 
-html.personal-light .protocol-badge[data-protocol="vless"] {
+html[data-theme="light"] .protocol-badge[data-protocol="vless"] {
   background-color: #dff3eb;
   border-color: #addfc9;
   color: #08644f;
 }
 
-html.personal-light .protocol-badge[data-protocol="trojan"] {
+html[data-theme="light"] .protocol-badge[data-protocol="trojan"] {
   background-color: #fde6e9;
   border-color: #f0bdc7;
   color: #9c3047;
 }
 
-html.personal-light .protocol-badge[data-protocol="anytls"] {
+html[data-theme="light"] .protocol-badge[data-protocol="anytls"] {
   background-color: #dff2f1;
   border-color: #b7dedd;
   color: #17676b;
 }
 
-html.personal-light .protocol-badge:is([data-protocol="hysteria2"], [data-protocol="hy2"]) {
+html[data-theme="light"] .protocol-badge:is([data-protocol="hysteria2"], [data-protocol="hy2"]) {
   background-color: #fff0d8;
   border-color: #f0cf9b;
   color: #85500f;
 }
 
-html.personal-light .protocol-badge[data-protocol="tuic"] {
+html[data-theme="light"] .protocol-badge[data-protocol="tuic"] {
   background-color: #e0f1f8;
   border-color: #b7d9e9;
   color: #176586;
 }
 
-html.personal-light .protocol-badge:is([data-protocol="http"], [data-protocol="https"]) {
+html[data-theme="light"] .protocol-badge:is([data-protocol="http"], [data-protocol="https"]) {
   background-color: #fff1d9;
   border-color: #ebd09f;
   color: #80500d;
 }
 
-html.personal-light .protocol-badge[data-protocol="ssh"] {
+html[data-theme="light"] .protocol-badge[data-protocol="ssh"] {
   background-color: #fbe5f0;
   border-color: #efbfd7;
   color: #963562;

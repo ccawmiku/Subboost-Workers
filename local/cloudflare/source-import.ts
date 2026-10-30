@@ -110,6 +110,17 @@ async function fetchText(request: SourceImportTransportRequest, allowUnsafe: boo
   }
 }
 
+export async function fetchRuleContentDirect(url: string): Promise<SourceImportTransportResult> {
+  const allowUnsafe = await allowUnsafeSources();
+  return fetchText({
+    url,
+    userAgent: SUBSCRIPTION_IMPORT_USER_AGENTS[0],
+    purpose: "content",
+    timeoutMs: 15000,
+    maxBytes: 512 * 1024,
+  }, allowUnsafe);
+}
+
 export async function importSourceUrlDirect(request: SourceImportRequest): Promise<SourceImportResult> {
   const allowUnsafe = await allowUnsafeSources();
   return importSubscriptionFromUrl(request, {
