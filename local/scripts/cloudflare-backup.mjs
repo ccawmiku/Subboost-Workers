@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
 
 const localDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const configPath = path.join(localDir, "wrangler.production.jsonc");
@@ -71,20 +72,20 @@ function databaseName() {
 }
 
 function restoreTest(backupPath) {
-  const directory = temporaryDirectory();
+  // The local D1 HTTP path rejects large exported INSERT statements. Restore
+  // the unchanged SQLite dump in memory, without truncating or dropping rows.
+  const database = new DatabaseSync(":memory:");
   try {
     const sql = decrypt(readFileSync(backupPath));
     if (sql.length < 100 || !sql.includes(Buffer.from("Subscription"))) throw new Error("Backup is missing the subscription schema.");
-    const sqlPath = path.join(directory, "backup.sql");
-    writeFileSync(sqlPath, sql, { mode: 0o600 });
-    wrangler(["d1", "execute", databaseName(), "--local", "--config", configPath, "--persist-to", path.join(directory, "state"), "--file", sqlPath, "--yes"]);
-    const result = wrangler(["d1", "execute", databaseName(), "--local", "--config", configPath, "--persist-to", path.join(directory, "state"), "--command", "SELECT COUNT(*) AS total FROM Subscription", "--json"]);
-    const rows = JSON.parse(result);
-    const total = rows?.[0]?.results?.[0]?.total;
+    database.exec(sql.toString("utf8"));
+    const checks = database.prepare("PRAGMA integrity_check").all();
+    if (checks.length !== 1 || checks[0].integrity_check !== "ok") throw new Error("Restored SQLite integrity check failed.");
+    const total = database.prepare("SELECT COUNT(*) AS total FROM Subscription").get()?.total;
     if (!Number.isInteger(total)) throw new Error("Restored subscription count is unavailable.");
-    console.log(`Backup restore test passed: ${total} subscriptions.`);
+    console.log(`Backup SQLite restore and integrity check passed: ${total} subscriptions.`);
   } finally {
-    removeTemporaryDirectory(directory);
+    database.close();
   }
 }
 

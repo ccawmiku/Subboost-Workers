@@ -8,13 +8,16 @@ import {
   updateSubscription,
 } from "@local/lib/subscription-service";
 import { getManualRefreshJob, startManualRefresh } from "@local/lib/manual-refresh";
+import { withRequestSubscriptionLinks } from "./subscription-links";
 
 export function getSubscriptionIdFromQuery(request: Request): string {
   return new URL(request.url).searchParams.get("id")?.trim() || "";
 }
 
-export async function listSubscriptionsResponse() {
-  return withCurrentAdmin(async (admin) => json({ subscriptions: await listSubscriptions(admin.id) }));
+export async function listSubscriptionsResponse(request?: Request) {
+  return withCurrentAdmin(async (admin) => json({
+    subscriptions: (await listSubscriptions(admin.id)).map(subscription => withRequestSubscriptionLinks(subscription, request)),
+  }));
 }
 
 export async function createSubscriptionResponse(request: Request) {
@@ -24,18 +27,18 @@ export async function createSubscriptionResponse(request: Request) {
 
     try {
       const subscription = await createSubscription(admin.id, parsedBody.value);
-      return json({ subscription }, 201);
+      return json({ subscription: withRequestSubscriptionLinks(subscription, request) }, 201);
     } catch (error) {
       return apiError(error instanceof Error ? error.message : "Unable to create subscription.", "BAD_REQUEST", 400);
     }
   });
 }
 
-export async function getSubscriptionResponse(id: string) {
+export async function getSubscriptionResponse(id: string, request?: Request) {
   return withCurrentAdmin(async (admin) => {
     const subscription = await getSubscription(admin.id, id);
     if (!subscription) return apiError("Subscription not found.", "NOT_FOUND", 404);
-    return json({ subscription });
+    return json({ subscription: withRequestSubscriptionLinks(subscription, request) });
   });
 }
 
@@ -51,7 +54,7 @@ export async function updateSubscriptionResponse(request: Request, id: string) {
     try {
       const subscription = await updateSubscription(admin.id, id, body);
       if (!subscription) return apiError("Subscription not found.", "NOT_FOUND", 404);
-      return json({ subscription });
+      return json({ subscription: withRequestSubscriptionLinks(subscription, request) });
     } catch (error) {
       return apiError(error instanceof Error ? error.message : "Unable to update subscription.", "BAD_REQUEST", 400);
     }

@@ -58,7 +58,7 @@ node scripts/deploy-cloudflare.mjs production
 node scripts/smoke-cloudflare.mjs production
 ```
 
-更新命令会先导出生产 D1，生成加密备份，并在独立的本地 D1 中恢复验证；通过后才应用迁移与部署。备份文件保存在 `local/backups/`，备份密钥保存在当前用户目录的 `.subboost-cf-personal/backup.key`。**两者必须一起离线保存**，也要私下保存 `.production-secrets`。这些文件都不能提交到 Git。恢复命令见 [备份脚本](../local/scripts/cloudflare-backup.mjs) 和 [运维说明](../local/CLOUDFLARE_PERSONAL.md)。
+更新命令会先导出生产 D1，生成加密备份，并用 Node.js SQLite 在内存中完整恢复、执行完整性检查；通过后才应用迁移与部署。这也能验证包含大型缓存行的导出，不受本地 D1 HTTP 执行接口的 SQL 长度限制。备份文件保存在 `local/backups/`，备份密钥保存在当前用户目录的 `.subboost-cf-personal/backup.key`。**两者必须一起离线保存**，也要私下保存 `.production-secrets`。这些文件都不能提交到 Git。恢复命令见 [备份脚本](../local/scripts/cloudflare-backup.mjs) 和 [运维说明](../local/CLOUDFLARE_PERSONAL.md)。
 
 升级前请阅读 Git 差异，尤其是 D1 迁移。已经初始化的数据库不能再使用 `--initial`。更换 `ENCRYPTION_KEY` 会使已有的加密数据无法读取；更换 `AUTH_PEPPER` 会使当前管理员密码失效。
 

@@ -15,6 +15,8 @@
 
 ## 配置边界
 
+订阅列表、详情、保存与重置链接接口使用实际 Request URL 的 origin 返回下载网址，不采用任意转发头。复制链接、二维码与下载因此跟随当前访问域名；后台任务仍可使用 `APP_URL` 作为无请求上下文时的默认地址。更换域名无需重置订阅 Token 或修改已存储的数据。若保留新旧入口，请在部署配置的 `routes` 中同时保留两个自定义域名。
+
 `wrangler.example.jsonc` 是可公开的模板。`wrangler.production.jsonc` 和 `wrangler.staging.jsonc` 是每个部署者自己的本地配置，已被 Git 忽略。密钥属于 Worker Secrets，不能写入公开配置。生产更新脚本会在迁移前备份 D1 并测试恢复；首次部署使用 `--initial` 且只能针对空数据库。
 
 运行额度、D1 存储和 Queue 操作限制可能变化，请查阅 [Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)、[D1 限制](https://developers.cloudflare.com/d1/platform/limits/) 与 [Queues 定价](https://developers.cloudflare.com/queues/platform/pricing/)。

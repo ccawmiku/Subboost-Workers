@@ -113,8 +113,29 @@ beforeEach(() => {
 });
 
 describe("local subscription routes", () => {
+  it.each(["https://subboost.onya.cc", "https://subboost.yaemiko.lol"])(
+    "returns download links on the active origin for %s", async origin => {
+      const saved = { ...subscription,
+        subscriptionUrl: "https://old.example/api/subscriptions/token-1/config.yaml",
+        yamlUrl: "https://old.example/api/subscriptions/token-1/config.yaml" };
+      vi.mocked(listSubscriptions).mockResolvedValue([saved] as never);
+      vi.mocked(createSubscription).mockResolvedValue(saved as never);
+      vi.mocked(getSubscription).mockResolvedValue(saved as never);
+      vi.mocked(updateSubscription).mockResolvedValue(saved as never);
+      const context = { params: Promise.resolve({ id: "sub-1" }) };
+      const list = await readJson(await pluralCollectionRoute.GET(new Request(origin + "/api/subscriptions")));
+      const created = await readJson(await pluralCollectionRoute.POST(jsonRequest(origin + "/api/subscriptions", fullConfigPayload)));
+      const detail = await readJson(await pluralItemRoute.GET(new Request(origin + "/api/subscriptions/sub-1"), context));
+      const updated = await readJson(await pluralItemRoute.PUT(jsonRequest(origin + "/api/subscriptions/sub-1", fullConfigPayload), context));
+      const entries = [(list.subscriptions as typeof saved[])[0], created.subscription, detail.subscription, updated.subscription] as typeof saved[];
+      for (const entry of entries) {
+        expect(entry.subscriptionUrl).toBe(origin + "/api/subscriptions/token-1/config.yaml");
+        expect(entry.yamlUrl).toBe(entry.subscriptionUrl);
+      }
+      expect(saved.subscriptionUrl).toContain("old.example");
+    });
   it("uses plural collection routes as the public subscription contract", async () => {
-    const listResponse = await pluralCollectionRoute.GET();
+    const listResponse = await pluralCollectionRoute.GET(new Request("http://local.test/api/subscriptions"));
     expect(listResponse.status).toBe(200);
     expect(await readJson(listResponse)).toEqual({ subscriptions: [subscription] });
     expect(listSubscriptions).toHaveBeenCalledWith("admin-1");
@@ -177,7 +198,7 @@ describe("local subscription routes", () => {
     vi.mocked(getCurrentAdmin).mockResolvedValue(null);
     const params = { params: Promise.resolve({ id: "sub-1" }) };
 
-    const listResponse = await pluralCollectionRoute.GET();
+    const listResponse = await pluralCollectionRoute.GET(new Request("http://local.test/api/subscriptions"));
     const createResponse = await pluralCollectionRoute.POST(jsonRequest("http://local.test/api/subscriptions", fullConfigPayload));
     const getResponse = await pluralItemRoute.GET(new Request("http://local.test/api/subscriptions/sub-1"), params);
     const updateResponse = await pluralItemRoute.PUT(

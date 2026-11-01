@@ -6,15 +6,10 @@ import {
 import { readJsonResponse } from "@subboost/ui/product/client-response";
 import type { RefreshSubscriptionResponse, Subscription, SubscriptionLink } from "@subboost/ui/dashboard/dashboard-types";
 import { LOCAL_AUTO_UPDATE_POLICY } from "@local/lib/auto-update-policy";
+import { resolveSubscriptionUrl } from "@local/lib/subscription-links";
 
 function resolveLocalDashboardDownloadUrl(subscription: Subscription): string {
-  try {
-    const url = new URL(subscription.subscriptionUrl, window.location.href);
-    if (url.pathname.includes("/api/subscriptions/")) {
-      return `${window.location.origin}${url.pathname}${url.search}`;
-    }
-  } catch {}
-  return subscription.subscriptionUrl;
+  return resolveSubscriptionUrl(subscription.subscriptionUrl, window.location.href);
 }
 
 const localDashboardAdapter: DashboardSurfaceAdapter = {
