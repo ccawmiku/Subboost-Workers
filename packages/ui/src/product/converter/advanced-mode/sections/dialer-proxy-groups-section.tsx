@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@subboost/ui/components/ui/dropdown-menu";
 import { Input } from "@subboost/ui/components/ui/input";
+import { SwitchField } from "@subboost/ui/components/ui/switch-field";
 import { Switch } from "@subboost/ui/components/ui/switch";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { DEFAULT_LOAD_BALANCE_STRATEGY, type ProxyGroupGroupType } from "@subboost/core/types/config";
@@ -146,6 +147,7 @@ export function DialerProxyGroupsSection({
       addDialerProxyGroup({
         name: nextName,
         enabled: true,
+        preserveDirect: true,
         relayNodes: [],
         targetNodes: [],
         type: "select", // 默认手动
@@ -460,6 +462,11 @@ export function DialerProxyGroupsSection({
               {/* 展开的组内容 */}
               {expandedDialerGroups.has(group.id) && (
                 <div className="px-3 pb-3 space-y-3 border-t border-ink/10">
+                  <SwitchField label="保留原节点直连" checked={group.preserveDirect === true}
+                    onCheckedChange={(preserveDirect) => updateDialerProxyGroup(group.id, { preserveDirect })}
+                    description="开启后生成独立中转线路，可与原 VPS 节点一起加入故障回退组；原节点不受此中转组影响。"
+                    appearance="plain" density="compact" />
+                  <p className="text-xs text-fg-50">完整路径：本机 → {group.relayNodes.join(" / ") || "待选入口"} → {group.targetNodes.join(" / ") || "待选落地"} → 网站</p>
                   {/* 中转节点选择 */}
                   <div className="mt-3">
                     <div className="mb-1 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -676,12 +683,14 @@ export function DialerProxyGroupsSection({
             groupType={settingsGroup.type}
             strategy={settingsGroup.strategy}
             testUrl={settingsGroup.testUrl}
+            testInterval={settingsGroup.testInterval}
             listenerTarget={target}
             listenerBinding={findGroupListenerBinding(groupListeners, target)}
             conflictState={listenerConflictState}
-            onSave={({ groupType, strategy, listener, testUrl }) => {
+            onSave={({ groupType, strategy, listener, testUrl, testInterval }) => {
               updateDialerProxyGroup(settingsGroup.id, {
                 testUrl,
+                testInterval,
                 type: groupType,
                 ...(groupType === "load-balance"
                   ? { strategy: strategy ?? settingsGroup.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY }

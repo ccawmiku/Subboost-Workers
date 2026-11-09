@@ -384,20 +384,21 @@ describe("public generator and refresh branch coverage", () => {
           name: "Custom Main",
           emoji: "",
           groupType: "select",
+          advanced: { excludeRegex: "Target|^Dup$" },
         },
         {
           id: "migrated-filtered-blank",
           name: "",
           emoji: "",
           groupType: "select",
-          advanced: {},
+          advanced: { excludeRegex: "Target|^Dup$" },
         },
         {
           id: "migrated-filtered-main",
           name: "Filtered Main",
           emoji: "",
           groupType: "select",
-          advanced: {},
+          advanced: { excludeRegex: "Target|^Dup$" },
         },
       ],
       dialerProxyGroups: [
@@ -560,8 +561,8 @@ describe("public generator and refresh branch coverage", () => {
       ],
       customProxyGroups: [
         { id: "bad-custom", name: 123 as never, emoji: "", groupType: "select" },
-        { id: "custom-main", name: "Custom Main", emoji: "", groupType: "select" },
-        { id: "filtered-main", name: "Filtered Main", emoji: "", groupType: "select", advanced: {} },
+        { id: "custom-main", name: "Custom Main", emoji: "", groupType: "select", advanced: { excludeRegex: "^Dup$" } },
+        { id: "filtered-main", name: "Filtered Main", emoji: "", groupType: "select", advanced: { excludeRegex: "^Dup$" } },
       ],
       dialerProxyGroups: [
         {

@@ -16,7 +16,7 @@ import {
 } from "./proxy-groups";
 import { 
   generateDialerProxyGroups, 
-  applyDialerProxy 
+  applyDialerProxy, planDialerRoutes, generateDialerRouteGroups
 } from "./chain";
 import { DEFAULT_DNS_CONFIG } from "./dns";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
@@ -34,6 +34,7 @@ import type {
 } from "@subboost/core/types/config";
 import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import { collectDnsPolicyEntries, configToYaml } from "./yaml";
+import { assertNoProxyCycles } from "./proxy-dependencies";
 import { shareHealthChecks } from "./shared-health-checks";
 import { isMihomoSupportedProxyNode, normalizeMihomoVlessForGeneration } from "../mihomo/proxy-sanitizer";
 import { getValidDialerRelayGroupNames } from "../subscription/dialer-relay-group-names";
@@ -304,9 +305,8 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     : [];
 
   // 应用 dialer-proxy 到目标节点（基于最终输出的唯一节点名）
-  const allNodes = sanitizedDialerProxyGroups.length > 0
-    ? applyDialerProxy(uniqueNodes, sanitizedDialerProxyGroups)
-    : uniqueNodes;
+  const dialerPlan = planDialerRoutes(uniqueNodes, sanitizedDialerProxyGroups, validRelayGroupNames);
+  const allNodes = dialerPlan.nodes;
   const validDialerProxyNames = new Set<string>([
     "DIRECT",
     ...nodeNameSet,
@@ -348,10 +348,12 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     config.testInterval,
     proxyProviderNames
   ) as unknown as ProxyGroup[];
+  dialerGroups.push(...generateDialerRouteGroups(dialerPlan, config.testUrl, config.testInterval));
 
   // 生成选项
   const generateOpts = {
-    nodes: outputNodes,
+    nodes: outputNodes.filter((node) => !dialerPlan.clones.some((clone) => clone.name === node.name)),
+    dialerRouteNames: dialerPlan.routeNames,
     proxyProviderNames,
     enabledModules: config.enabledGroups,
     ruleProviderBaseUrl: config.ruleProviderBaseUrl,
@@ -511,7 +513,8 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
         if (target.kind === "dialer") {
           const group = dialerProxyGroups.find((g) => g && g.id === target.id);
           if (!group) return { exists: false, active: false };
-          const name = typeof group.name === "string" ? group.name.trim() : "";
+          const name = group.preserveDirect === true ? dialerPlan.routeNames[group.id] || ""
+            : typeof group.name === "string" ? group.name.trim() : "";
           return { exists: true, active: group.enabled !== false && finalGroupNames.has(name), name };
         }
         return { exists: false, active: false };
@@ -591,6 +594,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     }),
   };
 
+  assertNoProxyCycles(outputNodes, proxyGroups, isPlainObject(mergedProxyProviders) ? mergedProxyProviders : undefined);
   return (config.sharedHealthChecks === true ? shareHealthChecks(clashConfig) : clashConfig) as unknown as ClashConfig;
 }
 

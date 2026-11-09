@@ -32,7 +32,7 @@ function customGroup(id: string, groupType: CustomProxyGroup["groupType"]): Cust
 }
 
 describe("proxy group generator", () => {
-  it("uses per-group test URLs only for automatic testing", () => {
+  it("uses per-group test URLs for all health-checked group types", () => {
     const groups = generateProxyGroups({
       nodes: [node("A")], enabledModules: ["select", "auto", "ai"],
       ruleProviderBaseUrl: "https://local.subboost.test/rules", testUrl: "https://local.subboost.test/default", testInterval: 60,
@@ -46,7 +46,7 @@ describe("proxy group generator", () => {
     expect(groups.find((group) => group.name === "⚡ 自动选择")?.url).toBe("https://local.subboost.test/auto");
     expect(groups.find((group) => group.name === "Custom url")?.url).toBe("https://local.subboost.test/custom");
     expect(groups.find((group) => group.name === "Custom filtered")?.url).toBe("https://local.subboost.test/filtered");
-    expect(groups.find((group) => group.name === "Custom fallback")?.url).toBe("https://local.subboost.test/default");
+    expect(groups.find((group) => group.name === "Custom fallback")?.url).toBe("https://local.subboost.test/ignored");
     expect(groups.filter((group) => group.type === "select").every((group) => group.url === undefined)).toBe(true);
   });
   it("generates module, custom, advanced-filtered, and provider-backed groups", () => {

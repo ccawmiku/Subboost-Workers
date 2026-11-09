@@ -360,4 +360,18 @@ describe("ProxyGroupAdvancedPanel", () => {
     ]);
     expect(insertMemberAfterProtected(resolved, { kind: "node", name: "Old" })).toEqual(existing);
   });
+  it("renders a stable dialer member as a complete path without replacing the direct node", () => {
+    const advanced = { extraMembers: [{ kind: "dialer" as const, id: "relay" }] };
+    mocks.store.customProxyGroups[0].advanced = advanced;
+    mocks.store.dialerProxyGroups = [{ id: "relay", name: "Relay", enabled: true, preserveDirect: true,
+      type: "select", relayNodes: ["US Source"], targetNodes: ["Japan Source"] }];
+    const html = renderToStaticMarkup(React.createElement(ProxyGroupAdvancedPanel, {
+      target: { kind: "custom", id: "media", name: "Media" }, advanced, onChange: vi.fn(), rulesCount: 0, rulesContent: null,
+    }));
+    expect(html).toContain("中转线路");
+    expect(html).toContain("Media"); expect(html).toContain("US Source"); expect(html).toContain("Japan Source");
+    expect(buildMemberFromName("Relay · 中转线路", { nodes: [], moduleNames: {}, customProxyGroups: [], dialerRouteNames: { relay: "Relay · 中转线路" } }))
+      .toMatchObject({ key: "dialer:relay", kind: "dialer" });
+  });
+
 });

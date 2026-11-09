@@ -125,7 +125,7 @@ export function isNodeMember(member: ResolvedMember): boolean {
 }
 
 export function isProxyGroupMember(member: ResolvedMember): boolean {
-  return member.kind === "module" || member.kind === "custom";
+  return member.kind === "module" || member.kind === "custom" || member.kind === "dialer";
 }
 
 export function buildAddAllMembersPatch(options: {

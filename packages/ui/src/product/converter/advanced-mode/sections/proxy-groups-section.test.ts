@@ -45,6 +45,7 @@ describe("ProxyGroupsSection", () => {
     mocks.store = {
       enabledProxyGroups: ["select", "auto", "cn"],
       hiddenProxyGroups: ["cn"],
+      testInterval: 300, sharedHealthChecks: false,
     };
     mocks.headerProps = undefined;
   });

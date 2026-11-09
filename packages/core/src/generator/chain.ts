@@ -8,9 +8,58 @@
 
 import type { ParsedNode } from "@subboost/core/types/node";
 import type { DialerProxyGroup } from "@subboost/core/types/template-config";
-import { DEFAULT_LOAD_BALANCE_STRATEGY, type ProxyGroupGroupType } from "@subboost/core/types/config";
-import { DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
+import { DEFAULT_LOAD_BALANCE_STRATEGY, type ProxyGroup, type ProxyGroupGroupType } from "@subboost/core/types/config";
+import { DEFAULT_HEALTH_CHECK_OPTIONS } from "@subboost/core/config/health-check";
 import { buildTypedProxyGroup, uniqueProxyNames } from "./proxy-group-type";
+import { normalizeGroupTestInterval } from "../proxy-group-advanced";
+
+/** One shared plan for exports, member editing and preview. Generated names never shadow user names. */
+export function planDialerRoutes(nodes: ParsedNode[], groups: DialerProxyGroup[], groupNames: Iterable<string> = []) {
+  const byName = new Map(nodes.map((node) => [node.name, node]));
+  const availableGroups = new Set(groupNames);
+  const active = (groups || []).filter((group) => group && group.enabled !== false);
+  const used = new Set([...byName.keys(), ...availableGroups, ...active.map((group) => group.name)]);
+  const allocate = (base: string) => {
+    let name = base;
+    let suffix = 2;
+    while (used.has(name)) name = `${base} (${suffix++})`;
+    used.add(name);
+    return name;
+  };
+  const routeNames: Record<string, string> = {};
+  const routes: Array<{ group: DialerProxyGroup; name: string; proxies: string[] }> = [];
+  const clones: ParsedNode[] = [];
+  const names = (value: unknown): string[] => Array.isArray(value) ? uniqueProxyNames(value.filter((name): name is string => typeof name === "string").map((name) => name.trim())) : [];
+  for (const group of active) {
+    const relays = names(group.relayNodes).filter((name) => name === "DIRECT" || byName.has(name) || availableGroups.has(name));
+    const targets = names(group.targetNodes).filter((name) => byName.has(name));
+    if (group.preserveDirect !== true || !relays.length || !targets.length) continue;
+    const name = allocate(`${group.name} · 中转线路`);
+    routeNames[group.id] = name;
+    const proxies = targets.map((target) => {
+      const cloneName = allocate(`${target} · 经 ${group.name}`);
+      clones.push({ ...byName.get(target)!, name: cloneName, "dialer-proxy": group.name } as ParsedNode);
+      return cloneName;
+    });
+    routes.push({ group, name, proxies });
+  }
+  return {
+    nodes: [...applyDialerProxy(nodes, active.filter((group) => group.preserveDirect !== true && names(group.relayNodes).length > 0)), ...clones],
+    clones,
+    routeNames,
+    routes,
+  };
+}
+
+export function generateDialerRouteGroups(plan: ReturnType<typeof planDialerRoutes>, testUrl: string, testInterval: number): ProxyGroup[] {
+  return plan.routes.map(({ group, name, proxies }) => buildTypedProxyGroup({
+    name, proxies, groupType: group.type,
+    testUrl: group.testUrl || testUrl,
+    testInterval: normalizeGroupTestInterval(group.testInterval) ?? testInterval,
+    strategy: group.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY,
+    urlTestLazy: false,
+  }));
+}
 
 export interface DialerProxyGroupConfig {
   id: string;
@@ -31,8 +80,8 @@ function resolveDialerGroupProxies(group: DialerProxyGroup): string[] {
  */
 export function generateDialerProxyGroups(
   groups: DialerProxyGroup[],
-  testUrl: string = DEFAULT_SUBBOOST_CONFIG.testUrl,
-  testInterval: number = DEFAULT_SUBBOOST_CONFIG.testInterval,
+  testUrl: string = DEFAULT_HEALTH_CHECK_OPTIONS.testUrl,
+  testInterval: number = DEFAULT_HEALTH_CHECK_OPTIONS.testInterval,
   proxyProviderNames: string[] = []
 ): Array<Record<string, unknown>> {
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
@@ -44,11 +93,11 @@ export function generateDialerProxyGroups(
         name: group.group.name,
         groupType: group.group.type,
         proxies: group.proxies,
-        testUrl: group.group.type === "url-test" ? group.group.testUrl || testUrl : testUrl,
-        testInterval,
+        testUrl: group.group.testUrl || testUrl,
+        testInterval: normalizeGroupTestInterval(group.group.testInterval) ?? testInterval,
         strategy: group.group.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY,
-        extraFields: providerUse,
-        urlTestLazy: true,
+        extraFields: group.group.preserveDirect === true ? {} : providerUse,
+        urlTestLazy: group.group.preserveDirect !== true,
       });
     });
 }

@@ -360,7 +360,7 @@ describe("public core branch coverage regressions", () => {
         { ruleOrder: [123] },
         { dnsYaml: 123 },
         { allowLan: "false" },
-        { testInterval: 0 },
+        { testInterval: -1 },
         { ruleProviderBaseUrl: "ftp://rules.example.com" },
       ]) {
         expect(validateSubBoostTemplateConfig({ ...validTemplateConfig(), ...patch }).ok).toBe(false);

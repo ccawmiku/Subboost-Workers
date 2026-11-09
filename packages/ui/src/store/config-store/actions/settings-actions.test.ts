@@ -66,4 +66,14 @@ describe("config store settings actions", () => {
     ).toThrow("第 1 行");
     expect(store.state()).toEqual({});
   });
+  it("changes global health settings without overwriting per-group overrides", () => {
+    const proxyGroupAdvanced = { auto: { testInterval: 30 } };
+    const store = createStore({ proxyGroupAdvanced });
+    const actions = createSettingsActions(store.set as any, store.get as any, store.setAndGenerateConfig as any);
+    actions.setSharedHealthChecks(true);
+    actions.setTestInterval(600);
+    actions.setProxyGroupAdvancedModeEnabled(true);
+    expect(store.state()).toMatchObject({ sharedHealthChecks: true, testInterval: 600, proxyGroupAdvancedModeEnabled: true, proxyGroupAdvanced });
+  });
+
 });

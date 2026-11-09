@@ -79,6 +79,8 @@ vi.mock("@local/components/local-login", () => ({
   LocalLogin: () => React.createElement("main", null, "LocalLogin"),
 }));
 
+vi.mock("@local/components/api-key-settings", () => ({ ApiKeySettings: () => React.createElement("div", null, "API Key settings") }));
+
 import DashboardPage from "./dashboard/page";
 import LoginPage from "./login/page";
 import SettingsPage from "./dashboard/settings/page";

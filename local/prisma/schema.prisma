@@ -16,6 +16,7 @@ model LocalAdmin {
   lastLoginAt  DateTime?
   allowUnsafeSubscriptionSources Boolean @default(false)
 
+  apiKeys       SubscriptionApiKey[]
   subscriptions Subscription[]
   templates      LocalTemplate[]
 }
@@ -93,4 +94,21 @@ model RevokedSession {
   createdAt     DateTime @default(now())
 
   @@index([expiresAt])
+}
+
+model SubscriptionApiKey {
+  id              String    @id @default(cuid())
+  ownerId         String
+  name            String
+  keyHash         String    @unique
+  prefix          String
+  permission      String    @default("write")
+  authFingerprint String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  expiresAt       DateTime
+  lastUsedAt      DateTime?
+  revokedAt       DateTime?
+  owner LocalAdmin @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  @@index([ownerId])
 }

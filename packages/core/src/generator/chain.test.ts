@@ -99,6 +99,7 @@ describe("dialer proxy chain helpers", () => {
       {
         name: "Fallback Relay",
         type: "fallback",
+        lazy: false,
         proxies: ["Relay C"],
         use: ["provider-a", "provider-b"],
         url: "https://probe.example.com/204",

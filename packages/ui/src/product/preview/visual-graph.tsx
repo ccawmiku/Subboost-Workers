@@ -10,6 +10,8 @@ import {
   PROXY_GROUP_MODULES,
   generateProxyGroups,
 } from "@subboost/core/generator/proxy-groups";
+import { planDialerRoutes } from "@subboost/core/generator/chain";
+import { getValidDialerRelayGroupNames } from "@subboost/core/subscription/dialer-relay-group-names";
 import { getModuleRuleOrderKey } from "@subboost/core/generator/module-rules";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
@@ -137,12 +139,16 @@ export function VisualGraph() {
     [resolveModuleName],
   );
 
+  const dialerPlan = React.useMemo(() => planDialerRoutes(effectiveNodes, enabledDialerProxyGroups,
+    getValidDialerRelayGroupNames({ customProxyGroups, enabledGroups: enabledProxyGroups, proxyGroupNameOverrides })),
+    [effectiveNodes, enabledDialerProxyGroups, customProxyGroups, enabledProxyGroups, proxyGroupNameOverrides]);
   // 节点名称列表
   // 生成当前配置下的代理组（用于显示“默认选中项”）
   const generatedProxyGroups = React.useMemo(() => {
     if (effectiveNodes.length === 0) return [];
     return generateProxyGroups({
       nodes: effectiveNodes,
+      dialerRouteNames: dialerPlan.routeNames,
       enabledModules: enabledProxyGroups,
       ruleProviderBaseUrl,
       testUrl,
@@ -155,6 +161,7 @@ export function VisualGraph() {
     });
   }, [
     effectiveNodes,
+    dialerPlan,
     enabledProxyGroups,
     ruleProviderBaseUrl,
     testUrl,
@@ -180,7 +187,7 @@ export function VisualGraph() {
       if (!g || typeof g.name !== "string" || !g.name.trim()) continue;
       customByName.set(g.name.trim(), g);
     }
-    const base = generatedProxyGroups.map((g) => {
+    const base: VisualDisplayGroup[] = generatedProxyGroups.map((g) => {
       const groupName = typeof g.name === "string" ? g.name.trim() : "";
       const mod = groupName ? moduleByName.get(groupName) : undefined;
       if (mod) {
@@ -274,6 +281,14 @@ export function VisualGraph() {
       };
     });
 
+    for (const display of base) {
+      const generated = generatedProxyGroups.find((group) => group.name === display.name);
+      display.paths = (generated?.proxies || []).flatMap((name) => {
+        const route = dialerPlan.routes.find((candidate) => candidate.name === name);
+        if (!route) return [];
+        return [`${display.name} → ${route.name}（本机 → ${route.group.relayNodes.join(" / ")} → ${route.group.targetNodes.join(" / ")} → 网站）`];
+      });
+    }
     const dialerGroups: VisualDisplayGroup[] =
       enabledDialerProxyGroups.length === 0
         ? []
@@ -350,6 +365,7 @@ export function VisualGraph() {
     effectiveNodeNameSet,
     rawNodeNameSet,
     generatedProxyGroups,
+    dialerPlan,
     customRuleSets,
     builtinRuleEdits,
     proxyGroupAdvanced,

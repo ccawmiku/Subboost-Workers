@@ -211,6 +211,7 @@ describe("prepareRefreshCacheResult", () => {
           {
             id: "chain",
             name: "Chain",
+            preserveDirect: true,
             type: "select",
             relayNodes: ["DIRECT", "Old Node"],
             targetNodes: ["Old Node"],
@@ -262,6 +263,7 @@ describe("prepareRefreshCacheResult", () => {
           {
             id: "group-relay",
             name: "Group Relay",
+            preserveDirect: true,
             type: "select",
             relayNodes: [migratedCustomGroupName],
             targetNodes: ["node-a"],

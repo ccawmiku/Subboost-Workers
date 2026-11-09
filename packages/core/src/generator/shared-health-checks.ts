@@ -18,9 +18,10 @@ export function shareHealthChecks(config: Mapping): Mapping {
     const members = group.proxies;
     if (!Array.isArray(members) || !members.length || new Set(members).size !== members.length ||
       members.some((name) => typeof name !== "string" || !byName.has(name))) continue;
+    if (group.interval === 0) continue;
     if (typeof group.interval !== "number" || !Number.isInteger(group.interval) || group.interval < 0) continue;
     const health: Mapping = {
-      enable: true, url: group.url, interval: group.interval || 300,
+      enable: true, url: group.url, interval: group.interval,
       timeout: group.timeout ?? 5000, lazy: false,
       ...(group["expected-status"] !== undefined ? { "expected-status": group["expected-status"] } : {}),
     };

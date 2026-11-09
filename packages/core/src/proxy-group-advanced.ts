@@ -48,6 +48,7 @@ export interface ResolveProxyGroupMembersOptions {
   nodes: ParsedNode[];
   moduleNames?: Record<string, string>;
   customProxyGroups?: CustomProxyGroup[];
+  dialerRouteNames?: Record<string, string>;
   advanced?: ProxyGroupAdvancedConfig;
   self?: { kind: "module" | "custom"; id: string; name: string };
 }
@@ -145,6 +146,9 @@ export function normalizeProxyGroupMemberRef(value: unknown): ProxyGroupMemberRe
   if (item.kind === "module" && typeof item.id === "string" && item.id.trim()) {
     return { kind: "module", id: item.id.trim() };
   }
+  if (item.kind === "dialer" && typeof item.id === "string" && item.id.trim()) {
+    return { kind: "dialer", id: item.id.trim() };
+  }
   if (item.kind === "custom" && typeof item.id === "string" && item.id.trim()) {
     return { kind: "custom", id: item.id.trim() };
   }
@@ -164,6 +168,10 @@ function normalizeMemberList(value: unknown): ProxyGroupMemberRef[] {
     out.push(ref);
   }
   return out;
+}
+
+export function normalizeGroupTestInterval(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 export function normalizeGroupTestUrl(value: unknown): string | undefined {
@@ -196,6 +204,7 @@ export function normalizeProxyGroupAdvancedConfig(value: unknown): ProxyGroupAdv
   const testUrl = normalizeGroupTestUrl(item.testUrl);
   return {
     ...(testUrl ? { testUrl } : {}),
+    ...(normalizeGroupTestInterval(item.testInterval) !== undefined ? { testInterval: normalizeGroupTestInterval(item.testInterval) } : {}),
     ...(sourceIds.length > 0 ? { sourceIds } : {}),
     ...(regions.length > 0 ? { regions } : {}),
     ...(includeRegex ? { includeRegex } : {}),
@@ -214,6 +223,7 @@ function buildMemberFromName(
     nodeNameSet: Set<string>;
     moduleNameToId: Map<string, string>;
     customNameToId: Map<string, string>;
+    dialerNameToId: Map<string, string>;
   }
 ): ProxyGroupResolvedMember | null {
   const trimmed = name.trim();
@@ -228,6 +238,8 @@ function buildMemberFromName(
     if (moduleId) ref = { kind: "module", id: moduleId };
     const customId = options.customNameToId.get(trimmed);
     if (!ref && customId) ref = { kind: "custom", id: customId };
+    const dialerId = options.dialerNameToId.get(trimmed);
+    if (!ref && dialerId) ref = { kind: "dialer", id: dialerId };
   }
 
   if (!ref) return null;
@@ -245,6 +257,7 @@ function buildMemberFromRef(
     nodeNameSet: Set<string>;
     moduleNames: Record<string, string>;
     customGroupsById: Map<string, CustomProxyGroup>;
+    dialerRouteNames: Record<string, string>;
   }
 ): ProxyGroupResolvedMember | null {
   const key = getProxyGroupMemberKey(ref);
@@ -256,6 +269,10 @@ function buildMemberFromRef(
   }
   if (ref.kind === "module") {
     const name = options.moduleNames[ref.id]?.trim();
+    return name ? { ref, key, name, kind: ref.kind } : null;
+  }
+  if (ref.kind === "dialer") {
+    const name = options.dialerRouteNames[ref.id];
     return name ? { ref, key, name, kind: ref.kind } : null;
   }
   const group = options.customGroupsById.get(ref.id);
@@ -298,6 +315,7 @@ export function resolveProxyGroupMembers(options: ResolveProxyGroupMembersOption
     const trimmed = name.trim();
     if (id && trimmed) moduleNameToId.set(trimmed, id);
   }
+  const dialerNameToId = new Map(Object.entries(options.dialerRouteNames || {}).map(([id, name]) => [name, id]));
   const customNameToId = new Map<string, string>();
   const customGroupsById = new Map<string, CustomProxyGroup>();
   for (const group of options.customProxyGroups || []) {
@@ -314,7 +332,7 @@ export function resolveProxyGroupMembers(options: ResolveProxyGroupMembersOption
     const seen = new Set<string>();
     for (const rawName of names || []) {
       if (typeof rawName !== "string") continue;
-      const member = buildMemberFromName(rawName, { nodeNameSet, moduleNameToId, customNameToId });
+      const member = buildMemberFromName(rawName, { nodeNameSet, moduleNameToId, customNameToId, dialerNameToId });
       if (!member || seen.has(member.key)) continue;
       if (options.self && member.key === `${options.self.kind}:${options.self.id}`) continue;
       seen.add(member.key);
@@ -333,6 +351,7 @@ export function resolveProxyGroupMembers(options: ResolveProxyGroupMembersOption
       nodeNameSet,
       moduleNames: options.moduleNames || {},
       customGroupsById,
+      dialerRouteNames: options.dialerRouteNames || {},
     });
     if (!member || candidateMap.has(member.key)) continue;
     if (options.self && member.key === `${options.self.kind}:${options.self.id}`) continue;

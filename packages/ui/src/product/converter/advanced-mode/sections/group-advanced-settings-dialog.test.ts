@@ -127,21 +127,25 @@ function renderDialog(overrides: Record<number, unknown> = {}, props: Record<str
 }
 
 describe("GroupAdvancedSettingsDialog", () => {
-  it("shares one saved switch value across automatic groups and cancels drafts", () => {
-    useConfigStore.setState({ sharedHealthChecks: false });
-    renderDialog({ 0: "url-test", 6: true });
-    const toggle = mocks.captures.switchFields.find((field) => field.label === "共享健康检查");
-    expect(toggle.checked).toBe(true);
-    expect(toggle.description).toBeUndefined();
-    mocks.captures.buttons.find((button) => button.children === "取消").onClick();
-    expect(useConfigStore.getState().sharedHealthChecks).toBe(false);
+  it("saves independent intervals without changing global health settings", () => {
+    useConfigStore.setState({ sharedHealthChecks: false, testInterval: 300 });
+    const onSave = vi.fn();
+    renderDialog({ 0: "fallback", 6: "30" }, { onSave });
+    expect(mocks.captures.switchFields.some((field) => field.label.includes("共享健康检查"))).toBe(false);
     mocks.captures.buttons.find((button) => button.children === "保存").onClick();
-    expect(useConfigStore.getState().sharedHealthChecks).toBe(true);
-    renderDialog({ 0: "url-test" }, { groupName: "另一组" });
-    expect(mocks.captures.switchFields.find((field) => field.label === "共享健康检查").checked).toBe(true);
-    renderDialog({ 0: "select" });
-    expect(mocks.captures.switchFields.some((field) => field.label === "共享健康检查")).toBe(false);
-    useConfigStore.setState({ sharedHealthChecks: false });
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ testInterval: 30 }));
+    expect(useConfigStore.getState().testInterval).toBe(300);
+    expect(useConfigStore.getState().sharedHealthChecks).toBe(false);
+    renderDialog({ 0: "url-test", 6: "" }, { onSave });
+    mocks.captures.buttons.find((button) => button.children === "保存").onClick();
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ testInterval: undefined }));
+    renderDialog({ 0: "load-balance", 6: "0" }, { onSave });
+    mocks.captures.buttons.find((button) => button.children === "保存").onClick();
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ testInterval: 0 }));
+    for (const input of ["-1", "1.5", "abc", "9007199254740992"]) {
+      renderDialog({ 0: "fallback", 6: input });
+      expect(mocks.captures.buttons.find((button) => button.children === "保存").disabled).toBe(true);
+    }
   });
   it("saves the group's test URL and rejects invalid input", () => {
     const onSave = vi.fn();

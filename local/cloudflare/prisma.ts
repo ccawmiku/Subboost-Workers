@@ -9,12 +9,12 @@ type D1Statement = {
   run(): Promise<{ meta: { changes: number } }>;
 };
 type D1Database = { prepare(sql: string): D1Statement };
-type ModelName = "LocalAdmin" | "LocalTemplate" | "Subscription" | "SubscriptionAutoUpdateState" | "JobLeaseLock" | "RevokedSession";
+type ModelName = "LocalAdmin" | "LocalTemplate" | "Subscription" | "SubscriptionAutoUpdateState" | "JobLeaseLock" | "RevokedSession" | "SubscriptionApiKey";
 
 const db = (env as unknown as { DB: D1Database }).DB;
 const dates = new Set([
   "createdAt", "updatedAt", "lastLoginAt", "cacheExpiresAt", "lastAccessedAt", "lastUpdatedAt",
-  "lastFailedAt", "lastAttemptedAt", "lastNodeQuotaExceededAt", "disabledAt", "expiresAt",
+  "lastFailedAt", "lastAttemptedAt", "lastNodeQuotaExceededAt", "disabledAt", "expiresAt", "lastUsedAt", "revokedAt",
 ]);
 const booleans = new Set(["isPrimary", "allowUnsafeSubscriptionSources"]);
 const keys: Record<ModelName, string> = {
@@ -24,6 +24,7 @@ const keys: Record<ModelName, string> = {
   SubscriptionAutoUpdateState: "subscriptionId",
   JobLeaseLock: "name",
   RevokedSession: "revocationKey",
+  SubscriptionApiKey: "id",
 };
 
 function identifier(value: string): string {
@@ -193,6 +194,7 @@ const implementation = {
   subscriptionAutoUpdateState: model("SubscriptionAutoUpdateState"),
   jobLeaseLock: model("JobLeaseLock"),
   revokedSession: model("RevokedSession"),
+  subscriptionApiKey: model("SubscriptionApiKey"),
   async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<Row[]> {
     const sql = strings.reduce((result, part, index) => result + part + (index < values.length ? "?" : ""), "");
     return (await db.prepare(sql).bind(...values.map(encode)).all<Row>()).results.map((row) => decode(row) as Row);

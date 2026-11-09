@@ -15,7 +15,7 @@ import type {
   ProxyGroupGroupType,
   RuleProvider,
 } from "@subboost/core/types/config";
-import { resolveProxyGroupMembers } from "@subboost/core/proxy-group-advanced";
+import { normalizeGroupTestInterval, resolveProxyGroupMembers } from "@subboost/core/proxy-group-advanced";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
 import { isDisabledCustomProxyGroupTarget } from "@subboost/core/proxy-group-targets";
 
@@ -58,6 +58,7 @@ export interface ProxyGroupGenerateOptions {
   testUrl: string;
   testInterval: number;
   customProxyGroups?: CustomProxyGroup[];
+  dialerRouteNames?: Record<string, string>;
   customRuleSets?: CustomRuleSet[];
   proxyGroupAdvanced?: Record<string, ProxyGroupAdvancedConfig>;
   builtinRuleEdits?: BuiltinRuleEdits;
@@ -195,6 +196,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
     ...filteredNodeNames,
     ...PROXY_GROUP_MODULES.filter((module) => enabledSet.has(module.id)).map((module) => moduleNames[module.id]),
     ...customGroupNames,
+    ...Object.values(options.dialerRouteNames || {}),
   );
 
   const resolveGroupProxyNames = (
@@ -208,6 +210,7 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
       nodes,
       moduleNames,
       customProxyGroups: activeCustomProxyGroups,
+      dialerRouteNames: options.dialerRouteNames,
       advanced,
       self,
     }).proxyNames;
@@ -464,7 +467,14 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
     }
   }
 
-  return groups;
+  return groups.map((group) => {
+    if (!["url-test", "fallback", "load-balance"].includes(group.type)) return group;
+    const custom = activeCustomProxyGroups.find((candidate) => candidate.name === group.name);
+    const groupModule = PROXY_GROUP_MODULES.find((candidate) => moduleNames[candidate.id] === group.name);
+    const advanced = custom?.advanced ?? (groupModule ? proxyGroupAdvanced[groupModule.id] : undefined);
+    return { ...group, url: advanced?.testUrl || group.url,
+      interval: normalizeGroupTestInterval(advanced?.testInterval) ?? testInterval };
+  });
 }
 
 /**

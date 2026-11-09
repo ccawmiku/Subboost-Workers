@@ -1,3 +1,4 @@
+import { SubscriptionConflictError } from "./subscription-conflict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { generateClashYaml } from "@subboost/core/generator";
 import { buildGenerateOptionsFromConfig, getEffectiveTestOptions } from "@subboost/core/subscription/config-utils";
@@ -148,14 +149,15 @@ function assertNodeNameFilterKeepsOutput(
   nodes: ParsedNode[],
   config: Record<string, unknown>
 ): void {
-  if (nodes.length === 0) return;
   const options = buildGenerateOptionsFromConfig(config, { nodes });
   const hasProxyProviders = Boolean(
     options.proxyProviders && Object.keys(options.proxyProviders).length > 0
   );
-  if (options.nodes.length === 0 && !hasProxyProviders) {
+  if (nodes.length > 0 && options.nodes.length === 0 && !hasProxyProviders) {
     throw new Error("过滤后没有可用节点");
   }
+  // Both the browser and API must save a configuration that can actually be generated.
+  generateClashYaml(options);
 }
 
 export function generateLocalSubscriptionToken(): string {
@@ -240,11 +242,15 @@ export async function createSubscription(ownerId: string, body: unknown): Promis
   return formatSubscription(row);
 }
 
-export async function updateSubscription(ownerId: string, id: string, body: unknown): Promise<SubscriptionSummary | null> {
+export async function updateSubscription(ownerId: string, id: string, body: unknown, expectedVersion?: string): Promise<SubscriptionSummary | null> {
   if (!isRecord(body)) throw new Error("Invalid request body.");
   const current = await prisma.subscription.findFirst({ where: { id, ownerId }, include: { autoUpdateState: true } });
   if (!current) return null;
 
+  const expectedUpdatedAt = expectedVersion === undefined ? undefined : new Date(expectedVersion);
+  if (expectedUpdatedAt && (!Number.isFinite(expectedUpdatedAt.getTime()) || expectedUpdatedAt.getTime() !== current.updatedAt.getTime())) {
+    throw new SubscriptionConflictError();
+  }
   const currentSecrets = readSubscriptionSecrets(current);
   const name = normalizeSubscriptionName(body.name) || current.name;
   const data: Record<string, unknown> = { name };
@@ -283,7 +289,10 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
     resetAutoUpdateState = current.autoUpdateInterval === null && nextAutoUpdateInterval !== null;
   }
 
-  const row = await updateSubscriptionWithReset(current.id, data, resetAutoUpdateState);
+  data.updatedAt = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
+  const row = expectedUpdatedAt
+    ? await updateSubscriptionWithReset(current.id, data, resetAutoUpdateState, expectedUpdatedAt)
+    : await updateSubscriptionWithReset(current.id, data, resetAutoUpdateState);
   await scheduleSubscriptionYaml(row.token);
   return formatSubscription(row);
 }

@@ -113,6 +113,7 @@ vi.mock("@subboost/ui/components/ui/input", () => ({
     return null;
   },
 }));
+vi.mock("@subboost/ui/components/ui/switch-field", () => ({ SwitchField: (props: any) => { (mocks.captures.preserveSwitches ||= []).push(props); return null; } }));
 vi.mock("@subboost/ui/components/ui/switch", () => ({
   Switch: (props: any) => {
     mocks.captures.switches.push(props);
@@ -325,6 +326,7 @@ describe("DialerProxyGroupsSection", () => {
     expect(mocks.store.addDialerProxyGroup).toHaveBeenCalledWith({
       name: "🧩 New Dialer",
       enabled: true,
+      preserveDirect: true,
       relayNodes: [],
       targetNodes: [],
       type: "select",
@@ -361,6 +363,7 @@ describe("DialerProxyGroupsSection", () => {
     expect(mocks.store.addDialerProxyGroup).toHaveBeenCalledWith({
       name: "Brand New",
       enabled: true,
+      preserveDirect: true,
       relayNodes: [],
       targetNodes: [],
       type: "select",
@@ -378,6 +381,7 @@ describe("DialerProxyGroupsSection", () => {
     expect(mocks.store.addDialerProxyGroup).toHaveBeenCalledWith({
       name: "香港中转",
       enabled: true,
+      preserveDirect: true,
       relayNodes: [],
       targetNodes: [],
       type: "select",
@@ -569,4 +573,11 @@ describe("DialerProxyGroupsSection", () => {
     blockedGammaTargetRow!.onClick();
     expect(mocks.store.addNodeToDialerGroup).not.toHaveBeenCalledWith("g-a", "Gamma", false);
   });
+  it("allows an existing relay group to preserve its original direct landing nodes", () => {
+    mocks.store.dialerProxyGroups = [groupA];
+    renderSection({ 0: new Set(["g-a"]) });
+    mocks.captures.preserveSwitches[0].onCheckedChange(true);
+    expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-a", { preserveDirect: true });
+  });
+
 });

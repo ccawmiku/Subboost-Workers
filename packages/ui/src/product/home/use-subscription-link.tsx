@@ -44,12 +44,14 @@ type EditingSubscription = {
   name: string;
   autoUpdateInterval: number | null;
   smartNodeMatchingEnabled: boolean;
+  updatedAt?: string;
 };
 
 export type HomeSubscriptionSaveInput = {
   isEditing: boolean;
   subscriptionId: string | null;
   payload: Record<string, unknown>;
+  expectedVersion?: string;
 };
 
 export type HomeSubscriptionAdapter = {
@@ -411,6 +413,7 @@ export function useSubscriptionLink({
       const response = await subscriptionAdapter.saveSubscription({
         isEditing: isEditingExistingSubscription,
         subscriptionId: editingSubscription?.id ?? null,
+        ...(editingSubscription?.updatedAt ? { expectedVersion: editingSubscription.updatedAt } : {}),
         payload,
       });
 
@@ -445,6 +448,7 @@ export function useSubscriptionLink({
         if (isEditingExistingSubscription && editingSubscription && token) {
           setEditingSubscription({
             ...editingSubscription,
+            ...(typeof data?.subscription?.updatedAt === "string" ? { updatedAt: data.subscription.updatedAt } : {}),
             name: subscriptionName,
             token,
             autoUpdateInterval: nextAutoUpdateInterval,

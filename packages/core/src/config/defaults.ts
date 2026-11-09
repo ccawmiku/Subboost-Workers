@@ -1,3 +1,4 @@
+import { DEFAULT_HEALTH_CHECK_OPTIONS } from "./health-check";
 import { DEFAULT_DNS_CONFIG } from "@subboost/core/generator/dns";
 import { DEFAULT_RULE_PROVIDER_BASE_URL } from "@subboost/core/rules/metadata";
 import { TEMPLATES } from "@subboost/core/templates";
@@ -7,8 +8,7 @@ import type { SubBoostTemplateConfig } from "@subboost/core/types/template-confi
 
 export const DEFAULT_SUBBOOST_CONFIG = {
   autoSelectStrategy: "url-test",
-  testUrl: "https://www.gstatic.com/generate_204",
-  testInterval: 300,
+  ...DEFAULT_HEALTH_CHECK_OPTIONS,
   sharedHealthChecks: false,
   ruleProviderBaseUrl: DEFAULT_RULE_PROVIDER_BASE_URL,
   customRules: [],

@@ -164,6 +164,7 @@ vi.mock("@subboost/ui/components/ui/select", () => ({
   SelectTrigger: (props: any) => React.createElement(React.Fragment, null, props.children),
   SelectValue: (props: any) => React.createElement("span", null, props.placeholder),
 }));
+vi.mock("@subboost/ui/components/ui/switch-field", () => ({ SwitchField: () => null }));
 vi.mock("@subboost/ui/components/ui/switch", () => ({
   Switch: (props: any) => {
     (mocks.captures.switches ||= []).push(props);
@@ -449,6 +450,7 @@ describe("public advanced UI extra branch coverage", () => {
     expect(mocks.store.addDialerProxyGroup).toHaveBeenCalledWith({
       name: "香港中转",
       enabled: true,
+      preserveDirect: true,
       relayNodes: [],
       targetNodes: [],
       type: "select",

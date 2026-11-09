@@ -6,6 +6,7 @@ type EditingSubscription = {
   name: string;
   autoUpdateInterval: number | null;
   smartNodeMatchingEnabled: boolean;
+  updatedAt?: string;
 };
 
 interface UIState {

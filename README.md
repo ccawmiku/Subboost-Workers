@@ -1,6 +1,6 @@
 # SubBoost CF Personal
 
-[English](README.en.md) · [Cloudflare 部署教程（中文）](docs/CLOUDFLARE_DEPLOY.md) · [许可证](LICENSE) · [改版声明](NOTICE.md)
+[English](README.en.md) · [Cloudflare 部署教程（中文）](docs/CLOUDFLARE_DEPLOY.md) · [许可证](LICENSE) · [改版声明](NOTICE.md) · [AI 订阅接口](docs/SUBSCRIPTION_API.md)
 
 这是 [SubBoost 原版](https://github.com/SubBoost/subboost) 的**非官方 Cloudflare 改版**，用 Workers、D1 和 Queues 运行订阅转换与管理界面。你需要部署自己的实例并创建自己的管理员；本仓库没有可共用的账号、数据库或订阅服务。
 

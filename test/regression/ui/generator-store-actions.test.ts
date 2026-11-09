@@ -231,7 +231,7 @@ describe("public generator and refresh branch coverage", () => {
       excludedMembers: [
         { kind: "node", name: " Node " },
         { kind: "node", name: " Node " },
-        { kind: "dialer", id: "ignored" } as never,
+        { kind: "unsupported", id: "ignored" } as never,
       ],
     });
     expect(getState().proxyGroupAdvanced.ai).toEqual({

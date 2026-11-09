@@ -50,7 +50,7 @@ describe("shared health checks", () => {
 
   it.each([
     { type: "select" }, { url: undefined }, { proxies: [] }, { proxies: ["A", "A"] },
-    { proxies: [42] }, { interval: "300" }, { interval: 0.5 }, { interval: -1 },
+    { proxies: [42] }, { interval: "300" }, { interval: 0 }, { interval: 0.5 }, { interval: -1 },
     { "exclude-filter": "A" }, { "include-all": false },
   ])("does not share unsupported group contracts: %j", (extra) => {
     const config = { proxies: nodes, "proxy-groups": [group("one", extra), group("two", extra)] };
@@ -58,7 +58,7 @@ describe("shared health checks", () => {
   });
 
   it("preserves effective defaults, expected status and unrelated groups", () => {
-    const extra = { interval: 0, timeout: 1000, "expected-status": "204" };
+    const extra = { interval: 300, timeout: 1000, "expected-status": "204" };
     const untouched = group("manual", { type: "select" });
     const result = shareHealthChecks({ proxies: nodes,
       "proxy-groups": [group("one", extra), group("two", extra), untouched] });

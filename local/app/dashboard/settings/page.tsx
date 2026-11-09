@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@subboost/ui/component
 import { SwitchField } from "@subboost/ui/components/ui/switch-field";
 import { useUserStore } from "@subboost/ui/store/user-store";
 import { TotpSettings } from "@local/components/totp-settings";
+import { ApiKeySettings } from "@local/components/api-key-settings";
 import { PasswordSettings } from "@local/components/password-settings";
 
 export default function SettingsPage() {
@@ -105,6 +106,7 @@ export default function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <TotpSettings active={Boolean(user)} />
         <PasswordSettings active={Boolean(user)} />
+        <ApiKeySettings active={Boolean(user)} />
         {usage ? <Card>
           <CardHeader><CardTitle className="text-base">免费额度观察</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm text-fg-70">

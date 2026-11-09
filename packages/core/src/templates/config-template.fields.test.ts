@@ -287,7 +287,7 @@ describe("validateSubBoostTemplateConfig field validation", () => {
       error: "testUrl 必须是 http(s) URL",
     });
     expectInvalid({ testUrl: "" }, "testUrl 不能为空");
-    expectInvalid({ testInterval: 1.5 }, "testInterval 必须是正整数");
+    expectInvalid({ testInterval: 1.5 }, "testInterval 必须是非负整数");
     expectInvalid({ ruleProviderBaseUrl: "ftp://example.com" }, "ruleProviderBaseUrl 必须是 http(s) URL");
     expectInvalid({ proxyGroupNameOverrides: "bad" as never }, "proxyGroupNameOverrides 必须是对象");
     expect(

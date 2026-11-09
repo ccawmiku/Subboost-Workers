@@ -57,6 +57,7 @@ export function buildTypedProxyGroup({
       return {
         ...base,
         type: "fallback",
+        lazy: false,
         url: testUrl,
         interval: testInterval,
       };

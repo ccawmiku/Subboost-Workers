@@ -44,6 +44,8 @@ export default mergeConfig(
           "**/prisma/generated/**",
           // These adapters require Cloudflare bindings and are verified on a deployed Worker.
           "local/cloudflare/**",
+          // Runs against an isolated workerd/D1 instance after the Cloudflare bundle is built.
+          "local/scripts/verify-subscription-api.cjs",
           // These operational scripts need live Wrangler resources and are exercised by staging smoke tests.
           "local/scripts/cloudflare-backup.mjs",
           "local/scripts/deploy-cloudflare.mjs",

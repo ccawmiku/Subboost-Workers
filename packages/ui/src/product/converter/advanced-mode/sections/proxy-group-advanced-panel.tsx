@@ -12,6 +12,8 @@ import { toast } from "@subboost/ui/components/ui/toaster";
 import { cn } from "@subboost/ui/lib/utils";
 import { PROXY_GROUP_MODULES, generateProxyGroups } from "@subboost/core/generator/proxy-groups";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
+import { planDialerRoutes, generateDialerRouteGroups, generateDialerProxyGroups } from "@subboost/core/generator/chain";
+import { getValidDialerRelayGroupNames } from "@subboost/core/subscription/dialer-relay-group-names";
 import { REGION_PRESETS } from "@subboost/core/proxy-group-advanced";
 import { getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
@@ -66,6 +68,8 @@ export function memberKindLabel(member: ResolvedMember): string {
       return "内置组";
     case "custom":
       return "自定义组";
+    case "dialer":
+      return "中转线路";
     case "direct":
       return "直连";
     case "reject":
@@ -79,6 +83,7 @@ export function buildMemberFromName(
     nodes: ParsedNode[];
     moduleNames: Record<string, string>;
     customProxyGroups: CustomProxyGroup[];
+    dialerRouteNames?: Record<string, string>;
   },
 ): ResolvedMember | null {
   const trimmed = name.trim();
@@ -93,6 +98,10 @@ export function buildMemberFromName(
     const customEntry = options.customProxyGroups.find((group) => group.name === trimmed);
     if (moduleEntry) ref = { kind: "module", id: moduleEntry[0] };
     else if (customEntry) ref = { kind: "custom", id: customEntry.id };
+    else {
+      const dialerEntry = Object.entries(options.dialerRouteNames || {}).find(([, name]) => name === trimmed);
+      if (dialerEntry) ref = { kind: "dialer", id: dialerEntry[0] };
+    }
   }
 
   if (!ref) return null;
@@ -149,6 +158,7 @@ export function ProxyGroupAdvancedPanel({
     testUrl,
     testInterval,
     ruleProviderBaseUrl,
+    dialerProxyGroups = [],
   } = useConfigStore();
   const [draggingKey, setDraggingKey] = React.useState<string | null>(null);
   const effectiveNodes = React.useMemo(
@@ -207,9 +217,14 @@ export function ProxyGroupAdvancedPanel({
     [proxyGroupNameOverrides],
   );
 
+  const dialerPlan = React.useMemo(() => planDialerRoutes(effectiveNodes, dialerProxyGroups,
+    getValidDialerRelayGroupNames({ customProxyGroups: previewCustomProxyGroups,
+      enabledGroups: previewEnabledProxyGroups, proxyGroupNameOverrides })),
+    [effectiveNodes, dialerProxyGroups, previewCustomProxyGroups, previewEnabledProxyGroups, proxyGroupNameOverrides]);
   const generatedProxyGroups = React.useMemo(() => {
     return generateProxyGroups({
       nodes: effectiveNodes,
+      dialerRouteNames: dialerPlan.routeNames,
       enabledModules: previewEnabledProxyGroups,
       ruleProviderBaseUrl,
       testUrl,
@@ -222,6 +237,7 @@ export function ProxyGroupAdvancedPanel({
     });
   }, [
     effectiveNodes,
+    dialerPlan,
     previewEnabledProxyGroups,
     ruleProviderBaseUrl,
     testUrl,
@@ -244,31 +260,32 @@ export function ProxyGroupAdvancedPanel({
       ...activeNodes.map((node) => node.name),
       ...PROXY_GROUP_MODULES.filter((module) => enabledProxyGroups.includes(module.id)).map((module) => moduleNames[module.id]),
       ...activeCustomProxyGroups.map((group) => group.name),
+      ...Object.values(dialerPlan.routeNames),
     ];
     const out: ResolvedMember[] = [];
     const seen = new Set<string>();
     for (const rawName of rawNames) {
       if (typeof rawName !== "string" || !rawName.trim()) continue;
-      const member = buildMemberFromName(rawName, { nodes: activeNodes, moduleNames, customProxyGroups: activeCustomProxyGroups });
+      const member = buildMemberFromName(rawName, { nodes: activeNodes, moduleNames, customProxyGroups: activeCustomProxyGroups, dialerRouteNames: dialerPlan.routeNames });
       if (!member || seen.has(member.key)) continue;
       if (member.key === `${target.kind}:${target.id}`) continue;
       seen.add(member.key);
       out.push(member);
     }
     return out;
-  }, [activeCustomProxyGroups, activeNodes, enabledProxyGroups, moduleNames, target.id, target.kind]);
+  }, [dialerPlan, activeCustomProxyGroups, activeNodes, enabledProxyGroups, moduleNames, target.id, target.kind]);
 
   const includedMembers = React.useMemo(() => {
     const out: ResolvedMember[] = [];
     const seen = new Set<string>();
     for (const name of generatedProxyNames) {
-      const member = buildMemberFromName(name, { nodes: activeNodes, moduleNames, customProxyGroups: activeCustomProxyGroups });
+      const member = buildMemberFromName(name, { nodes: activeNodes, moduleNames, customProxyGroups: activeCustomProxyGroups, dialerRouteNames: dialerPlan.routeNames });
       if (!member || seen.has(member.key)) continue;
       seen.add(member.key);
       out.push(member);
     }
     return out;
-  }, [activeCustomProxyGroups, activeNodes, generatedProxyNames, moduleNames]);
+  }, [dialerPlan, activeCustomProxyGroups, activeNodes, generatedProxyNames, moduleNames]);
 
   const excludedMembers = React.useMemo(() => {
     const included = new Set(includedMembers.map((member) => member.key));
@@ -302,10 +319,16 @@ export function ProxyGroupAdvancedPanel({
     () =>
       findCycleCreatingProxyGroupKeys({
         candidates: excludedProxyGroupMembers,
-        generatedGroups: generatedProxyGroups,
+        generatedGroups: [
+          ...generatedProxyGroups,
+          ...generateDialerProxyGroups(dialerProxyGroups.filter((group) => group.enabled !== false), testUrl, testInterval) as Array<{ name: string; proxies?: string[] }>,
+          ...generateDialerRouteGroups(dialerPlan, testUrl, testInterval),
+          ...dialerPlan.nodes.map((node) => ({ name: node.name,
+            proxies: typeof node["dialer-proxy"] === "string" ? [node["dialer-proxy"] as string] : [] })),
+        ],
         targetName: target.name,
       }),
-    [excludedProxyGroupMembers, generatedProxyGroups, target.name],
+    [excludedProxyGroupMembers, generatedProxyGroups, target.name, dialerProxyGroups, dialerPlan, testUrl, testInterval],
   );
   const addableProxyGroupMembers = React.useMemo(
     () =>
@@ -364,6 +387,10 @@ export function ProxyGroupAdvancedPanel({
 
   const enableMember = React.useCallback(
     (member: ResolvedMember) => {
+      if (cycleCreatingProxyGroupKeys.has(member.key)) {
+        toast({ title: "该成员会形成循环引用，请调整中转入口或成员配置", variant: "warning" });
+        return;
+      }
       onChange({
         extraMembers: withMember(extraRefs, member.ref),
         excludedMembers: withoutMember(excludedRefs, member.key),
@@ -375,6 +402,7 @@ export function ProxyGroupAdvancedPanel({
     [
       excludedRefs,
       extraRefs,
+      cycleCreatingProxyGroupKeys,
       includedMembers,
       onChange,
       preserveFilteredMemberOrder,
@@ -573,6 +601,13 @@ export function ProxyGroupAdvancedPanel({
                     {memberLabel(member)}
                   </div>
                   <div className="text-[10px] text-fg-35">{memberKindLabel(member)}</div>
+                  {member.ref.kind === "dialer" && (() => {
+                    const id = member.ref.id;
+                    const group = dialerProxyGroups.find((candidate) => candidate.id === id);
+                    return group ? <div className="break-words text-[10px] text-fg-50">
+                      {target.name} → {group.relayNodes.join(" / ")} → {group.targetNodes.join(" / ")} → 网站
+                    </div> : null;
+                  })()}
                 </div>
                 <Button
                   type="button"
@@ -611,7 +646,8 @@ export function ProxyGroupAdvancedPanel({
                     variant="outline"
                     size="sm"
                     className="h-auto max-w-full gap-1 rounded px-2 py-1 text-[10px] text-fg-55 hover:border-emerald-400/30 hover:bg-emerald-500/10 hover:text-emerald-100"
-                    title={memberLabel(member)}
+                    title={cycleCreatingProxyGroupKeys.has(member.key) ? "会形成循环引用" : memberLabel(member)}
+                    disabled={cycleCreatingProxyGroupKeys.has(member.key)}
                     onClick={() => enableMember(member)}
                   >
                     <Plus className="h-3 w-3" />

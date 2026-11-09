@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { createResetSubscriptionAutoUpdateState } from "@subboost/server-core/subscription";
 import { prisma } from "./prisma";
+import { SubscriptionConflictError } from "../src/lib/subscription-conflict";
 
 type Statement = { bind(...values: unknown[]): Statement };
 type Database = {
@@ -45,17 +46,17 @@ function conditionalStateUpsertStatement(
   return db.prepare(sql).bind(...fields.map((field) => encode(data[field])));
 }
 
-export async function updateSubscriptionWithReset(id: string, data: Record<string, unknown>, resetAutoUpdateState: boolean) {
-  const update = updateStatement({ ...data, updatedAt: new Date() }, id);
+export async function updateSubscriptionWithReset(id: string, data: Record<string, unknown>, resetAutoUpdateState: boolean, expectedUpdatedAt?: Date) {
+  const update = updateStatement({ ...data, updatedAt: data.updatedAt ?? new Date() }, id, expectedUpdatedAt);
   if (resetAutoUpdateState) {
     const results = await db.batch([
       update,
       conditionalStateUpsertStatement(id, {}, createResetSubscriptionAutoUpdateState()),
     ]);
-    if (results[0].meta.changes !== 1) throw new Error("Row not found");
+    if (results[0].meta.changes !== 1) throw new SubscriptionConflictError();
   } else {
     const results = await db.batch([update]);
-    if (results[0].meta.changes !== 1) throw new Error("Row not found");
+    if (results[0].meta.changes !== 1) throw new SubscriptionConflictError();
   }
   const row = await prisma.subscription.findUnique({ where: { id }, include: { autoUpdateState: true } });
   if (!row) throw new Error("Updated row not found");

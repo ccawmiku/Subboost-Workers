@@ -243,6 +243,7 @@ export type ProxyGroupRuleTarget = ProxyGroupTargetRef | string;
 
 export type ProxyGroupMemberRef =
   | { kind: "node"; name: string }
+  | { kind: "dialer"; id: string }
   | { kind: "module"; id: string }
   | { kind: "custom"; id: string }
   | { kind: "direct" }
@@ -265,6 +266,7 @@ export function isProxyGroupGroupType(value: unknown): value is ProxyGroupGroupT
 
 export interface ProxyGroupAdvancedConfig {
   testUrl?: string;
+  testInterval?: number;
   sourceIds?: string[];
   regions?: NodeRegion[];
   includeRegex?: string;

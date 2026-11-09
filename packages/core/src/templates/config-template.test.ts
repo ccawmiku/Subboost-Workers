@@ -46,7 +46,7 @@ describe("validateSubBoostTemplateConfig", () => {
   it("rejects invalid numeric fields", () => {
     expectInvalid({ mixedPort: 0 }, "mixedPort 必须是正整数");
     expect(validateSubBoostTemplateConfig(validConfig({ mixedPort: 70000 })).ok).toBe(false);
-    expectInvalid({ testInterval: 1.5 }, "testInterval 必须是正整数");
+    expectInvalid({ testInterval: 1.5 }, "testInterval 必须是非负整数");
     expect(validateSubBoostTemplateConfig(validConfig({ testInterval: -1 })).ok).toBe(false);
   });
 

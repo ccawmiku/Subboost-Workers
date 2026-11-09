@@ -95,7 +95,7 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
   if (!allowLan.ok) return allowLan;
   const testUrl = parseHttpUrlString(value.testUrl, "testUrl");
   if (!testUrl.ok) return testUrl;
-  const testInterval = parsePositiveInteger(value.testInterval, "testInterval");
+  const testInterval = parseNonNegativeInteger(value.testInterval, "testInterval");
   if (!testInterval.ok) return testInterval;
   const sharedHealthChecks = parseOptionalBoolean(value.sharedHealthChecks, "sharedHealthChecks");
   if (!sharedHealthChecks.ok) return sharedHealthChecks;
@@ -225,6 +225,11 @@ function parsePositiveInteger(
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
     return invalid(`${field} 必须是正整数`);
   }
+  return { ok: true, value };
+}
+
+function parseNonNegativeInteger(value: unknown, field: string): { ok: true; value: number } | { ok: false; error: string } {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return invalid(`${field} 必须是非负整数`);
   return { ok: true, value };
 }
 
@@ -447,6 +452,10 @@ function parseDialerProxyGroups(value: unknown): { ok: true; value: DialerProxyG
     if (!targetNodes.ok) return targetNodes;
     const groupTestUrl = item.testUrl === undefined ? undefined : parseHttpUrlString(item.testUrl, "dialerProxyGroups.testUrl");
     if (groupTestUrl && !groupTestUrl.ok) return groupTestUrl;
+    const interval = item.testInterval === undefined ? undefined : parseNonNegativeInteger(item.testInterval, "dialerProxyGroups.testInterval");
+    if (interval && !interval.ok) return interval;
+    const preserveDirect = parseOptionalBoolean(item.preserveDirect, "dialerProxyGroups.preserveDirect");
+    if (!preserveDirect.ok) return preserveDirect;
     const enabled = parseOptionalBoolean(item.enabled, "dialerProxyGroups.enabled");
     if (!enabled.ok) return enabled;
     out.push({
@@ -459,6 +468,8 @@ function parseDialerProxyGroups(value: unknown): { ok: true; value: DialerProxyG
       relayNodes: relayNodes.value,
       targetNodes: targetNodes.value,
       ...(groupTestUrl?.ok ? { testUrl: groupTestUrl.value } : {}),
+      ...(interval?.ok ? { testInterval: interval.value } : {}),
+      ...(preserveDirect.value !== undefined ? { preserveDirect: preserveDirect.value } : {}),
       ...(enabled.value !== undefined ? { enabled: enabled.value } : {}),
     });
   }

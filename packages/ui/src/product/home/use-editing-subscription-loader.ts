@@ -568,6 +568,7 @@ export function useEditingSubscriptionLoader({
               : null;
           setEditingSubscription({
             id: sub.id,
+            ...(typeof sub.updatedAt === "string" ? { updatedAt: sub.updatedAt } : {}),
             token: sub.token,
             name: sub.name || "未命名订阅",
             autoUpdateInterval,

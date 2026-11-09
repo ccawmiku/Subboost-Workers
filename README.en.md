@@ -1,6 +1,6 @@
 # SubBoost CF Personal
 
-[中文（默认）](README.md) · [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) · [License](LICENSE) · [Modification notice](NOTICE.md)
+[中文（默认）](README.md) · [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) · [License](LICENSE) · [Modification notice](NOTICE.md) · [AI subscription API (Chinese)](docs/SUBSCRIPTION_API.md)
 
 This is an **unofficial Cloudflare edition** of [SubBoost](https://github.com/SubBoost/subboost). It runs the subscription conversion and management UI on Workers, D1, and Queues. Deploy your own instance and create your own administrator. This repository does not include a shared account, database, or subscription service.
 

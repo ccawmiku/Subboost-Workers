@@ -1,8 +1,13 @@
 import { prisma } from "./prisma";
 import { createResetSubscriptionAutoUpdateState } from "@subboost/server-core/subscription";
+import { SubscriptionConflictError } from "./subscription-conflict";
 
-export async function updateSubscriptionWithReset(id: string, data: Record<string, unknown>, resetAutoUpdateState: boolean) {
+export async function updateSubscriptionWithReset(id: string, data: Record<string, unknown>, resetAutoUpdateState: boolean, expectedUpdatedAt?: Date) {
   return prisma.$transaction(async (tx) => {
+    if (expectedUpdatedAt) {
+      const result = await tx.subscription.updateMany({ where: { id, updatedAt: expectedUpdatedAt }, data });
+      if (result.count !== 1) throw new SubscriptionConflictError();
+    }
     if (resetAutoUpdateState) {
       await tx.subscriptionAutoUpdateState.upsert({
         where: { subscriptionId: id },
@@ -10,7 +15,10 @@ export async function updateSubscriptionWithReset(id: string, data: Record<strin
         update: createResetSubscriptionAutoUpdateState(),
       });
     }
-    return tx.subscription.update({ where: { id }, data, include: { autoUpdateState: true } });
+    if (!expectedUpdatedAt) return tx.subscription.update({ where: { id }, data, include: { autoUpdateState: true } });
+    const row = await tx.subscription.findUnique({ where: { id }, include: { autoUpdateState: true } });
+    if (!row) throw new SubscriptionConflictError();
+    return row;
   });
 }
 

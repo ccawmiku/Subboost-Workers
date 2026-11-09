@@ -138,7 +138,7 @@ describe("createProxyGroupActions", () => {
       excludedMembers: [
         { kind: "node", name: " Node A " },
         { kind: "node", name: "Node A" },
-        { kind: "dialer", id: "relay" } as never,
+        { kind: "invalid", id: "relay" } as never,
       ],
     });
 

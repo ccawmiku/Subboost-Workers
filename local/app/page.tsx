@@ -104,14 +104,14 @@ const localHomeAdapter: HomeSurfaceAdapter = {
   subscription: {
     loginHref: "/login",
     autoUpdateIntervalPolicy: LOCAL_AUTO_UPDATE_POLICY,
-    saveSubscription: ({ isEditing, subscriptionId, payload }) => {
+    saveSubscription: ({ isEditing, subscriptionId, payload, expectedVersion }) => {
       const endpoint =
         isEditing && subscriptionId
           ? `/api/subscriptions/${encodeURIComponent(subscriptionId)}`
           : "/api/subscriptions";
       return fetch(endpoint, {
         method: isEditing ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(expectedVersion ? { "If-Match": `"${expectedVersion}"` } : {}) },
         body: JSON.stringify(payload),
       });
     },

@@ -79,6 +79,8 @@ vi.mock("@subboost/ui/store/user-store", () => ({
   useUserStore: () => harness.userState,
 }));
 
+vi.mock("@local/components/api-key-settings", () => ({ ApiKeySettings: () => null }));
+
 import SettingsPage from "../../../local/app/dashboard/settings/page";
 
 function response(body: unknown, ok = true) {

@@ -18,6 +18,9 @@ export interface DialerProxyGroup {
   type: ProxyGroupGroupType; // 组类型
   strategy?: LoadBalanceStrategy; // 负载均衡策略，仅 type=load-balance 时生效
   testUrl?: string;
+  testInterval?: number;
+  // 新建组保留原节点，并为每条中转线路生成独立副本；旧配置未设置时保持原行为。
+  preserveDirect?: boolean;
   targetNodes: string[]; // 使用此中转的落地节点名称列表
 }
 

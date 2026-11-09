@@ -6,6 +6,7 @@ import {
   getSubscriptionResponse,
   listSubscriptionsResponse,
   refreshSubscriptionResponse,
+  refreshSubscriptionJobResponse,
   updateSubscriptionResponse,
 } from "./subscription-route-handlers";
 
@@ -163,4 +164,10 @@ describe("local subscription route handlers", () => {
     mocks.refreshSubscription.mockResolvedValueOnce({ ok: true, body: { nodeCount: 2 } });
     await expect(refreshSubscriptionResponse("sub-1")).resolves.toEqual({ body: { nodeCount: 2 }, status: 200 });
   });
+  it("polls an existing refresh job through the same authenticated subscription handler", async () => {
+    await expect(refreshSubscriptionJobResponse("sub-1", "job-1", new Request("http://localhost/api/subscriptions/sub-1/refresh?jobId=job-1")))
+      .resolves.toMatchObject({ status: 404 });
+    expect(mocks.withCurrentAdmin).toHaveBeenCalled();
+  });
+
 });

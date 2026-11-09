@@ -21,7 +21,7 @@ import { normalizeCustomRuleValue } from "@subboost/core/rules/custom-rule-value
 import { supportsNoResolve } from "@subboost/core/rules/custom-rule-types";
 import { DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
-import { normalizeGroupTestUrl, normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
+import { normalizeGroupTestInterval, normalizeGroupTestUrl, normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
 import { normalizeProxyGroupTargetRef } from "@subboost/core/proxy-group-targets";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -186,6 +186,8 @@ function normalizeDialerProxyGroups(value: unknown): DialerProxyGroup[] {
       relayNodes,
       targetNodes,
       ...(normalizeGroupTestUrl(item.testUrl) ? { testUrl: normalizeGroupTestUrl(item.testUrl) } : {}),
+      ...(normalizeGroupTestInterval(item.testInterval) !== undefined ? { testInterval: normalizeGroupTestInterval(item.testInterval) } : {}),
+      ...(typeof item.preserveDirect === "boolean" ? { preserveDirect: item.preserveDirect } : {}),
       ...(enabled !== undefined ? { enabled } : {}),
     });
   }

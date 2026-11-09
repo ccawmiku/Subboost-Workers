@@ -203,6 +203,7 @@ describe("local subscription service", () => {
       subscription: {
         update: mocks.prisma.subscription.update,
         updateMany: mocks.prisma.subscription.updateMany,
+        findUnique: mocks.prisma.subscription.findUnique,
       },
       subscriptionAutoUpdateState: { upsert: mocks.prisma.subscriptionAutoUpdateState.upsert },
     }));
@@ -672,4 +673,20 @@ describe("local subscription service", () => {
     mocks.buildProxyProvidersFromConfig.mockReturnValueOnce({ provider: { url: "https://example.com/provider.yaml" } });
     await expect(generateSubscriptionYaml("provider-only")).resolves.toMatchObject({ yaml: "mixed-port: 7890\n" });
   });
+  it("rejects stale versions and detects a concurrent write at the atomic save boundary", async () => {
+    await expect(updateSubscription("owner-1", "sub-1", { name: "AI" }, "2026-06-01T03:00:00.000Z")).rejects.toMatchObject({ name: "SubscriptionConflictError" });
+    expect(mocks.prisma.subscription.updateMany).not.toHaveBeenCalled();
+    const version = row().updatedAt.toISOString();
+    await expect(updateSubscription("owner-1", "sub-1", { name: "AI" }, version)).resolves.toMatchObject({ id: "sub-1" });
+    expect(mocks.prisma.subscription.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "sub-1", updatedAt: row().updatedAt } }));
+    mocks.prisma.subscription.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(updateSubscription("owner-1", "sub-1", { name: "AI" }, version)).rejects.toMatchObject({ name: "SubscriptionConflictError" });
+  });
+
+  it("rejects invalid generated configurations before encrypting and saving browser or API edits", async () => {
+    mocks.generateClashYaml.mockImplementationOnce(() => { throw new Error("代理依赖形成循环"); });
+    await expect(updateSubscription("owner-1", "sub-1", { config: { enabledGroups: ["auto"] } })).rejects.toThrow("代理依赖形成循环");
+    expect(mocks.prisma.subscription.update).not.toHaveBeenCalled();
+  });
+
 });

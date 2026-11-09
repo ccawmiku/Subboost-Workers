@@ -447,6 +447,7 @@ describe("generateClashConfig", () => {
         {
           id: "chain",
           name: "Chain",
+          preserveDirect: true,
           type: "select",
           relayNodes: [
             "🧩 筛选组  美国",
@@ -466,9 +467,8 @@ describe("generateClashConfig", () => {
     expect(config["proxy-groups"]?.find((group) => group.name === "Chain")).toMatchObject({
       proxies: ["🧩 筛选组  美国", "⚡ 自定义自动", "DIRECT", "Relay"],
     });
-    expect(config.proxies?.find((proxy) => proxy.name === "Target")).toMatchObject({
-      "dialer-proxy": "Chain",
-    });
+    expect(config.proxies?.find((proxy) => proxy.name === "Target")).not.toHaveProperty("dialer-proxy");
+    expect(config.proxies?.find((proxy) => proxy.name === "Target · 经 Chain")).toMatchObject({ "dialer-proxy": "Chain" });
   });
 
   it("uses default base config when base YAML is omitted and skips malformed ordered group names", () => {

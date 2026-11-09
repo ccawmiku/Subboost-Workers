@@ -22,6 +22,7 @@ export type VisualDisplayGroup = {
   emoji: string;
   groupType: string;
   strategy?: string;
+  paths?: string[];
   category: string;
   rules: Array<{ id: string; name: string; behavior: string }>;
   dialer?: {
@@ -398,13 +399,18 @@ export function ProxyGroupsPreview({
                   <DialerArrow preferVertical={preferVerticalDialerLayout} />
                   <DialerStep preferVertical={preferVerticalDialerLayout}>
                     <span className="px-2 py-1 rounded bg-ink/5 text-fg-70 text-[10px] whitespace-nowrap">
-                      谷歌服务
+                      目标网站
                     </span>
                   </DialerStep>
                 </div>
               </div>
             )}
 
+            {group.paths && group.paths.length > 0 && (
+              <div className="space-y-1 border-t border-ink/10 p-2 text-[10px] text-fg-60">
+                {group.paths.map((path) => <div key={path} className="break-words">{path}</div>)}
+              </div>
+            )}
             {isExpanded && hasRules && (
               <div className="border-t border-ink/10 p-2 space-y-1">
                 {group.rules.map((rule) => (

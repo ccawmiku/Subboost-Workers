@@ -80,7 +80,7 @@ describe("local shared core generation contract", () => {
             name: "Chain",
             type: "fallback",
             enabled: true,
-            relayNodes: ["DIRECT", "Missing Relay", "US Node"],
+            relayNodes: ["DIRECT", "Missing Relay", "US Node (2)"],
             targetNodes: ["US Node", "Missing Target"],
           },
           {
