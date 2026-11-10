@@ -348,7 +348,11 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     config.testInterval,
     proxyProviderNames
   ) as unknown as ProxyGroup[];
-  dialerGroups.push(...generateDialerRouteGroups(dialerPlan, config.testUrl, config.testInterval));
+  // Only multi-target listener bindings need a hidden selector; ordinary members point directly at nodes.
+  dialerGroups.push(...generateDialerRouteGroups(dialerPlan, config.testUrl, config.testInterval)
+    .filter((group) => (group.proxies?.length ?? 0) > 1 && options.groupListeners?.some((binding) =>
+      binding.target.kind === "dialer" && dialerPlan.routes.some((route) => route.name === group.name && route.group.id === binding.target.id)))
+    .map((group) => ({ ...group, type: "select", hidden: true })));
 
   // 生成选项
   const generateOpts = {
@@ -513,9 +517,9 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
         if (target.kind === "dialer") {
           const group = dialerProxyGroups.find((g) => g && g.id === target.id);
           if (!group) return { exists: false, active: false };
-          const name = group.preserveDirect === true ? dialerPlan.routeNames[group.id] || ""
+          const name = group.preserveDirect === true ? (() => { const route = dialerPlan.routes.find((item) => item.group.id === group.id); return route ? route.proxies.length === 1 ? route.proxies[0] : route.name : ""; })()
             : typeof group.name === "string" ? group.name.trim() : "";
-          return { exists: true, active: group.enabled !== false && finalGroupNames.has(name), name };
+          return { exists: true, active: group.enabled !== false && (finalGroupNames.has(name) || outputNodes.some((node) => node.name === name)), name };
         }
         return { exists: false, active: false };
       };

@@ -462,11 +462,10 @@ export function DialerProxyGroupsSection({
               {/* 展开的组内容 */}
               {expandedDialerGroups.has(group.id) && (
                 <div className="px-3 pb-3 space-y-3 border-t border-ink/10">
-                  <SwitchField label="保留原节点直连" checked={group.preserveDirect === true}
+                  {group.preserveDirect !== true && <SwitchField label="切换为独立中转节点" checked={false}
                     onCheckedChange={(preserveDirect) => updateDialerProxyGroup(group.id, { preserveDirect })}
                     description="开启后生成独立中转线路，可与原 VPS 节点一起加入故障回退组；原节点不受此中转组影响。"
-                    appearance="plain" density="compact" />
-                  <p className="text-xs text-fg-50">完整路径：本机 → {group.relayNodes.join(" / ") || "待选入口"} → {group.targetNodes.join(" / ") || "待选落地"} → 网站</p>
+                    appearance="plain" density="compact" />}
                   {/* 中转节点选择 */}
                   <div className="mt-3">
                     <div className="mb-1 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

@@ -243,7 +243,7 @@ export type ProxyGroupRuleTarget = ProxyGroupTargetRef | string;
 
 export type ProxyGroupMemberRef =
   | { kind: "node"; name: string }
-  | { kind: "dialer"; id: string }
+  | { kind: "dialer"; id: string; target?: string }
   | { kind: "module"; id: string }
   | { kind: "custom"; id: string }
   | { kind: "direct" }

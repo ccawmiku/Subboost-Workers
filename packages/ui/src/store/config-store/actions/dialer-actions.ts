@@ -24,6 +24,7 @@ export function createDialerActions(
           {
             ...group,
             enabled: group.enabled ?? true,
+            preserveDirect: true,
             id,
           },
         ],

@@ -68,6 +68,13 @@ export function getProxyGroupTargetKey(target: ProxyGroupTargetRef): string {
   return `${target.kind}:${target.id}`;
 }
 
+export function dialerMemberId(id: string, target?: string): string {
+  return target === undefined ? id : JSON.stringify([id, target]);
+}
+export function dialerMemberRef(key: string): Extract<ProxyGroupMemberRef, { kind: "dialer" }> {
+  try { const pair = JSON.parse(key); if (Array.isArray(pair) && pair.length === 2 && pair.every((v) => typeof v === "string")) return { kind: "dialer", id: pair[0], target: pair[1] }; } catch { /* legacy group ID */ }
+  return { kind: "dialer", id: key };
+}
 export function getProxyGroupMemberKey(member: ProxyGroupMemberRef): string {
   switch (member.kind) {
     case "node":
@@ -77,7 +84,7 @@ export function getProxyGroupMemberKey(member: ProxyGroupMemberRef): string {
     case "custom":
       return `custom:${member.id}`;
     case "dialer":
-      return `dialer:${member.id}`;
+      return `dialer:${dialerMemberId(member.id, member.target)}`;
     case "direct":
       return "direct:DIRECT";
     case "reject":

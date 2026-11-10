@@ -44,7 +44,7 @@ export async function GET(request: Request) {
         } },
         Member: { oneOf: [
           { type: "object", required: ["kind", "name"], properties: { kind: { const: "node" }, name: { type: "string" } } },
-          { type: "object", required: ["kind", "id"], properties: { kind: { enum: ["module", "custom", "dialer"] }, id: { type: "string" } } },
+          { type: "object", required: ["kind", "id"], properties: { kind: { enum: ["module", "custom", "dialer"] }, id: { type: "string" }, target: { type: "string", description: "Landing node name for a specific independent relay node; omit to expand all landings" } } },
           { type: "object", required: ["kind"], properties: { kind: { enum: ["direct", "reject"] } } },
         ] },
         DialerGroup: { type: "object", required: ["id", "name", "type", "relayNodes", "targetNodes"], properties: {

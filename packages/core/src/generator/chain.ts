@@ -11,6 +11,7 @@ import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import { DEFAULT_LOAD_BALANCE_STRATEGY, type ProxyGroup, type ProxyGroupGroupType } from "@subboost/core/types/config";
 import { DEFAULT_HEALTH_CHECK_OPTIONS } from "@subboost/core/config/health-check";
 import { buildTypedProxyGroup, uniqueProxyNames } from "./proxy-group-type";
+import { dialerMemberId } from "../proxy-group-targets";
 import { normalizeGroupTestInterval } from "../proxy-group-advanced";
 
 /** One shared plan for exports, member editing and preview. Generated names never shadow user names. */
@@ -35,9 +36,10 @@ export function planDialerRoutes(nodes: ParsedNode[], groups: DialerProxyGroup[]
     const targets = names(group.targetNodes).filter((name) => byName.has(name));
     if (group.preserveDirect !== true || !relays.length || !targets.length) continue;
     const name = allocate(`${group.name} · 中转线路`);
-    routeNames[group.id] = name;
+
     const proxies = targets.map((target) => {
       const cloneName = allocate(`${target} · 经 ${group.name}`);
+      routeNames[dialerMemberId(group.id, target)] = cloneName;
       clones.push({ ...byName.get(target)!, name: cloneName, "dialer-proxy": group.name } as ParsedNode);
       return cloneName;
     });

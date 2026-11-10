@@ -11,7 +11,7 @@ import type {
   ProxyGroupMemberRef,
 } from "@subboost/core/types/config";
 import type { ParsedNode } from "@subboost/core/types/node";
-import { getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
+import { dialerMemberId, dialerMemberRef, getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
 
 export const REGION_PRESETS: Array<{
   id: NodeRegion;
@@ -147,7 +147,7 @@ export function normalizeProxyGroupMemberRef(value: unknown): ProxyGroupMemberRe
     return { kind: "module", id: item.id.trim() };
   }
   if (item.kind === "dialer" && typeof item.id === "string" && item.id.trim()) {
-    return { kind: "dialer", id: item.id.trim() };
+    return { kind: "dialer", id: item.id.trim(), ...(typeof item.target === "string" && item.target.trim() ? { target: item.target.trim() } : {}) };
   }
   if (item.kind === "custom" && typeof item.id === "string" && item.id.trim()) {
     return { kind: "custom", id: item.id.trim() };
@@ -239,7 +239,7 @@ function buildMemberFromName(
     const customId = options.customNameToId.get(trimmed);
     if (!ref && customId) ref = { kind: "custom", id: customId };
     const dialerId = options.dialerNameToId.get(trimmed);
-    if (!ref && dialerId) ref = { kind: "dialer", id: dialerId };
+    if (!ref && dialerId) ref = dialerMemberRef(dialerId);
   }
 
   if (!ref) return null;
@@ -272,7 +272,7 @@ function buildMemberFromRef(
     return name ? { ref, key, name, kind: ref.kind } : null;
   }
   if (ref.kind === "dialer") {
-    const name = options.dialerRouteNames[ref.id];
+    const name = options.dialerRouteNames[dialerMemberId(ref.id, ref.target)];
     return name ? { ref, key, name, kind: ref.kind } : null;
   }
   const group = options.customGroupsById.get(ref.id);
@@ -308,6 +308,14 @@ function nodePassesAdvancedFilters(
 
 export function resolveProxyGroupMembers(options: ResolveProxyGroupMembersOptions): ResolveProxyGroupMembersResult {
   const advanced = normalizeProxyGroupAdvancedConfig(options.advanced);
+  // Expand saved group references into stable landing-node references, retaining order and exclusions.
+  for (const field of ["extraMembers", "excludedMembers", "memberOrder"] as const) {
+    advanced[field] = advanced[field]?.flatMap((ref) => {
+      if (ref.kind !== "dialer" || ref.target !== undefined) return [ref];
+      const targets = Object.keys(options.dialerRouteNames || {}).map(dialerMemberRef).filter((member) => member.id === ref.id && member.target !== undefined);
+      return targets.length ? targets : [ref];
+    });
+  }
   const nodeByName = new Map(options.nodes.map((node) => [node.name, node]));
   const nodeNameSet = new Set(nodeByName.keys());
   const moduleNameToId = new Map<string, string>();

@@ -63,6 +63,7 @@ describe("createDialerActions", () => {
       {
         id: "dialer-1700000000001",
         name: "Default Enabled",
+        preserveDirect: true,
         enabled: true,
         relayNodes: [],
         targetNodes: [],
@@ -70,6 +71,7 @@ describe("createDialerActions", () => {
       {
         id: "dialer-1700000000002",
         name: "Explicit Disabled",
+        preserveDirect: true,
         enabled: false,
         relayNodes: ["Relay B"],
         targetNodes: ["Target B"],

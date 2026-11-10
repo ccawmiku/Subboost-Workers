@@ -101,6 +101,11 @@ function remapAdvancedMemberList(
   const out: unknown[] = [];
   const seenNodeNames = new Set<string>();
   for (const item of value) {
+    if (isRecord(item) && item.kind === "dialer" && typeof item.target === "string") {
+      const target = resolveRenamedNodeName(item.target, renameMap);
+      if (availableNames.has(target)) out.push({ ...item, target });
+      continue;
+    }
     if (!isRecord(item) || item.kind !== "node" || typeof item.name !== "string") {
       out.push(item);
       continue;

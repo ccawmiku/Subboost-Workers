@@ -368,8 +368,8 @@ describe("ProxyGroupAdvancedPanel", () => {
     const html = renderToStaticMarkup(React.createElement(ProxyGroupAdvancedPanel, {
       target: { kind: "custom", id: "media", name: "Media" }, advanced, onChange: vi.fn(), rulesCount: 0, rulesContent: null,
     }));
-    expect(html).toContain("中转线路");
-    expect(html).toContain("Media"); expect(html).toContain("US Source"); expect(html).toContain("Japan Source");
+    expect(html).toContain("中转节点");
+    expect(html).toContain("Relay"); expect(html).toContain("US Source"); expect(html).toContain("Japan Source");
     expect(buildMemberFromName("Relay · 中转线路", { nodes: [], moduleNames: {}, customProxyGroups: [], dialerRouteNames: { relay: "Relay · 中转线路" } }))
       .toMatchObject({ key: "dialer:relay", kind: "dialer" });
   });

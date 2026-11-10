@@ -15,7 +15,7 @@ import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { planDialerRoutes, generateDialerRouteGroups, generateDialerProxyGroups } from "@subboost/core/generator/chain";
 import { getValidDialerRelayGroupNames } from "@subboost/core/subscription/dialer-relay-group-names";
 import { REGION_PRESETS } from "@subboost/core/proxy-group-advanced";
-import { getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
+import { dialerMemberRef, getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
 import { getNodeSourceIds } from "@subboost/core/subscription/node-source-state";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
@@ -69,7 +69,7 @@ export function memberKindLabel(member: ResolvedMember): string {
     case "custom":
       return "自定义组";
     case "dialer":
-      return "中转线路";
+      return "中转节点";
     case "direct":
       return "直连";
     case "reject":
@@ -100,7 +100,7 @@ export function buildMemberFromName(
     else if (customEntry) ref = { kind: "custom", id: customEntry.id };
     else {
       const dialerEntry = Object.entries(options.dialerRouteNames || {}).find(([, name]) => name === trimmed);
-      if (dialerEntry) ref = { kind: "dialer", id: dialerEntry[0] };
+      if (dialerEntry) ref = dialerMemberRef(dialerEntry[0]);
     }
   }
 
@@ -601,13 +601,6 @@ export function ProxyGroupAdvancedPanel({
                     {memberLabel(member)}
                   </div>
                   <div className="text-[10px] text-fg-35">{memberKindLabel(member)}</div>
-                  {member.ref.kind === "dialer" && (() => {
-                    const id = member.ref.id;
-                    const group = dialerProxyGroups.find((candidate) => candidate.id === id);
-                    return group ? <div className="break-words text-[10px] text-fg-50">
-                      {target.name} → {group.relayNodes.join(" / ")} → {group.targetNodes.join(" / ")} → 网站
-                    </div> : null;
-                  })()}
                 </div>
                 <Button
                   type="button"

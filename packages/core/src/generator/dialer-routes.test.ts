@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ParsedNode } from "../types/node";
 import type { DialerProxyGroup } from "../types/template-config";
 import { generateClashConfig, type GenerateOptions } from "./index";
+import { reconcileNodeNameReferences } from "../subscription/node-name-references";
 import { planDialerRoutes } from "./chain";
 import { assertNoProxyCycles } from "./proxy-dependencies";
 import { buildGenerateOptionsFromConfig } from "../subscription/config-utils";
@@ -28,9 +29,9 @@ describe("independent dialer routes", () => {
     expect(config.proxies?.find((item) => item.name === "VPS · 经 香港入口"))
       .toMatchObject({ "dialer-proxy": "香港入口", server: "example.com" });
     expect(config["proxy-groups"]?.find((item) => item.name === "VPS 回退"))
-      .toMatchObject({ type: "fallback", interval: 30, proxies: ["VPS", "香港入口 · 中转线路"] });
+      .toMatchObject({ type: "fallback", interval: 30, proxies: ["VPS", "VPS · 经 香港入口"] });
     expect(config["proxy-groups"]?.find((item) => item.name === "香港入口 · 中转线路"))
-      .toMatchObject({ proxies: ["VPS · 经 香港入口"] });
+      .toBeUndefined();
     expect(config["proxy-groups"]?.find((item) => item.name === "⚡ 自动选择"))
       .toMatchObject({ interval: 300, proxies: ["HK", "VPS"] });
   });
@@ -39,7 +40,7 @@ describe("independent dialer routes", () => {
     const input = options();
     input.dialerProxyGroups = [{ ...relay, name: "新入口" }];
     expect(generateClashConfig(input)["proxy-groups"]?.find((item) => item.name === "VPS 回退")?.proxies)
-      .toEqual(["VPS", "新入口 · 中转线路"]);
+      .toEqual(["VPS", "VPS · 经 新入口"]);
     for (const patch of [{ enabled: false }, { relayNodes: ["Missing"] }, { targetNodes: [] }]) {
       input.dialerProxyGroups = [{ ...relay, ...patch }];
       const config = generateClashConfig(input);
@@ -51,7 +52,7 @@ describe("independent dialer routes", () => {
   it("allocates unique names and supports multiple independent routes to one VPS", () => {
     const plan = planDialerRoutes([node("HK"), node("VPS"), node("VPS · 经 香港入口")],
       [relay, { ...relay, id: "second", name: "第二入口" }], ["香港入口 · 中转线路"]);
-    expect(plan.routeNames.relay).toBe("香港入口 · 中转线路 (2)");
+    expect(plan.routeNames[JSON.stringify(["relay", "VPS"])]).toBe("VPS · 经 香港入口 (2)");
     expect(plan.clones.map((item) => item.name)).toEqual(["VPS · 经 香港入口 (2)", "VPS · 经 第二入口"]);
     expect(plan.nodes.find((item) => item.name === "VPS")).not.toHaveProperty("dialer-proxy");
   });
@@ -72,7 +73,7 @@ describe("independent dialer routes", () => {
     input.proxyGroupAdvanced = { auto: { testInterval: 0 } };
     const config = generateClashConfig(input);
     expect(config["proxy-groups"]?.find((item) => item.name === "香港入口")?.interval).toBe(60);
-    expect(config["proxy-groups"]?.find((item) => item.name === "香港入口 · 中转线路")?.interval).toBe(60);
+    expect(config["proxy-groups"]?.find((item) => item.name === "香港入口 · 中转线路")?.interval).toBeUndefined();
     expect(config["proxy-groups"]?.find((item) => item.name === "VPS 回退")?.interval).toBe(30);
     expect(config["proxy-groups"]?.find((item) => item.name === "⚡ 自动选择")?.interval).toBe(0);
   });
@@ -100,4 +101,32 @@ describe("independent dialer routes", () => {
     const normalized = buildGenerateOptionsFromConfig(template as unknown as Record<string, unknown>, { nodes: options().nodes });
     expect(normalized.dialerProxyGroups?.[0]).toMatchObject({ preserveDirect: true, testInterval: 60 });
   });
+  it("expands saved group references in place and permits selecting one of several landings", () => {
+    const input = options(); input.nodes.push(node("Second VPS"));
+    input.dialerProxyGroups = [{ ...relay, targetNodes: ["VPS", "Second VPS"] }];
+    input.customProxyGroups![0].advanced!.excludedMembers!.push({ kind: "node", name: "Second VPS" });
+    let group = generateClashConfig(input)["proxy-groups"]!.find((item) => item.name === "VPS 回退")!;
+    expect(group.proxies).toEqual(["VPS", "VPS · 经 香港入口", "Second VPS · 经 香港入口"]);
+    input.customProxyGroups![0].advanced!.extraMembers = [{ kind: "dialer", id: "relay", target: "Second VPS" }];
+    group = generateClashConfig(input)["proxy-groups"]!.find((item) => item.name === "VPS 回退")!;
+    expect(group.proxies).toEqual(["VPS", "Second VPS · 经 香港入口"]);
+    expect(generateClashConfig(input)["proxy-groups"]!.some((item) => item.name.includes("· 中转线路"))).toBe(false);
+  });
+
+  it("keeps individual landing references when source nodes are renamed", () => {
+    const config = { proxyGroupAdvanced: { auto: { extraMembers: [{ kind: "dialer", id: "relay", target: "Old VPS" }] } } };
+    const next = reconcileNodeNameReferences(config, { nodes: [node("New VPS")], renameMap: new Map([["Old VPS", "New VPS"]]) });
+    expect(next.proxyGroupAdvanced.auto.extraMembers).toEqual([{ kind: "dialer", id: "relay", target: "New VPS" }]);
+  });
+  it("binds single landing listeners directly and uses a hidden selector only for multiple landings", () => {
+    const input = options();
+    input.groupListeners = [{ id: "listener", target: { kind: "dialer", id: "relay" }, port: 19001 }];
+    let config = generateClashConfig(input);
+    expect(config.listeners?.[0]).toMatchObject({ proxy: "VPS · 经 香港入口" });
+    input.nodes.push(node("Second VPS"));
+    input.dialerProxyGroups = [{ ...relay, targetNodes: ["VPS", "Second VPS"] }];
+    config = generateClashConfig(input);
+    expect(config["proxy-groups"]!.find((group) => group.name === "香港入口 · 中转线路")).toMatchObject({ hidden: true, type: "select" });
+  });
+
 });

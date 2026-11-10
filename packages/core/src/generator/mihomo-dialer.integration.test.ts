@@ -98,9 +98,9 @@ it.skipIf(!process.env.SUBBOOST_MIHOMO_PATH)("fails over to the complete relay r
     };
     // Exercise the group once so Mihomo's default lazy health checks become active.
     await waitFor(async () => (await read(`/proxies/${encodeURIComponent(groupName)}/delay?url=${encodeURIComponent(testUrl)}&timeout=1000`)).status > 0);
-    await waitFor(async () => await selected() === "Relay · 中转线路");
+    await waitFor(async () => await selected() === "VPS · 经 Relay");
     expect((await read(`/proxies/VPS/delay?url=${encodeURIComponent(testUrl)}&timeout=1000`)).status).toBe(503);
-    expect((await read(`/proxies/${encodeURIComponent("Relay · 中转线路")}/delay?url=${encodeURIComponent(testUrl)}&timeout=1000`)).status).toBe(200);
+    expect((await read(`/proxies/${encodeURIComponent("VPS · 经 Relay")}/delay?url=${encodeURIComponent(testUrl)}&timeout=1000`)).status).toBe(200);
     const status = await new Promise<number | undefined>((accept, reject) => {
       const req = request({ host: "127.0.0.1", port: mixedPort, path: testUrl, headers: { Host: "probe.invalid" }, timeout: 2000 }, (res) => {
         res.resume(); res.on("end", () => accept(res.statusCode));
