@@ -57,7 +57,7 @@ export async function updateSubscriptionResponse(request: Request, id: string) {
     }
 
     try {
-      const version = request.headers.get("if-match")?.replace(/^"|"$/g, "");
+      const version = request.headers.get("if-match")?.replace(/^W\//, "").replace(/^"|"$/g, "");
       const subscription = version === undefined
         ? await updateSubscription(admin.id, id, body)
         : await updateSubscription(admin.id, id, body, version);

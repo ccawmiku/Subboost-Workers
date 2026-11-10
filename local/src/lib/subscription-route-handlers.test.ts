@@ -170,4 +170,14 @@ describe("local subscription route handlers", () => {
     expect(mocks.withCurrentAdmin).toHaveBeenCalled();
   });
 
+  it("accepts the version ETag after Cloudflare marks a compressed response as weak", async () => {
+    const version = "2026-11-10T14:25:43.010Z";
+    mocks.readJsonBody.mockResolvedValueOnce({ ok: true, value: { name: "Changed" } });
+    mocks.updateSubscription.mockResolvedValueOnce({ id: "sub-1" });
+    await updateSubscriptionResponse(new Request("https://localhost/api/subscriptions/sub-1", {
+      method: "PUT", headers: { "If-Match": `W/"${version}"` },
+    }), "sub-1");
+    expect(mocks.updateSubscription).toHaveBeenCalledWith("admin-1", "sub-1", { name: "Changed" }, version);
+  });
+
 });
