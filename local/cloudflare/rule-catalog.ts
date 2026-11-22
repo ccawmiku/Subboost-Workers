@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { createRuleCatalogService, RuleIndexUnavailableError, type CnRuleCandidateDiscovery, type RemoteRuleIndex } from "@subboost/server-core/rules";
+import { checkRuleListLineCount, createRuleTextFetcher } from "@subboost/server-core/rules/transport";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-group-modules";
 import { buildCnRuleVariantIds, collectCnCandidateParents } from "@subboost/core/rules/cn-candidate-utils";
 
@@ -8,7 +9,7 @@ type Database = { prepare(sql: string): Statement };
 type Queue = { send(body: unknown): Promise<void> };
 const bindings = env as unknown as { DB: Database; YAML_QUEUE: Queue; GITHUB_TOKEN?: string };
 const RAW_LIST_BASE = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/refs/heads/meta/geo/geosite/";
-let listSnapshot: Map<string, string> | null = null;
+const MAX_RULE_LIST_BYTES = 500_000;
 
 async function load<T>(key: string): Promise<T | null> {
   const row = await bindings.DB.prepare(`SELECT "value" FROM "RuleCatalogCache" WHERE "key" = ?`).bind(key).first<{ value: string }>();
@@ -25,30 +26,36 @@ async function save(key: string, value: unknown): Promise<void> {
   `).bind(key, serialized, new Date().toISOString()).run();
 }
 
-const service = createRuleCatalogService({
-  fetchImpl: async (input, init) => {
-    const url = String(input);
-    const match = /\/geosite\/([^/]+)\.list$/.exec(url);
-    if (match) {
-      const name = decodeURIComponent(match[1]);
-      const cached = listSnapshot ? listSnapshot.get(name) ?? null : await load<string>(`list:${name}`);
-      return cached === null ? new Response(null, { status: 404 }) : new Response(cached, { status: 200 });
-    }
-    return fetch(input, init);
-  },
-  getGitHubToken: () => bindings.GITHUB_TOKEN,
-  logger: console,
-  loadIndex: () => load<RemoteRuleIndex>("index"),
-  saveIndex: (index) => save("index", index),
-  loadDiscovery: (key) => load<CnRuleCandidateDiscovery>(`discovery:${key}`),
-  saveDiscovery: (key, value) => save(`discovery:${key}`, value),
-  serveStaleWithoutRefresh: true,
-  serveCachedOnly: true,
-});
+function createCloudflareRuleCatalog(listSnapshot?: ReadonlyMap<string, string>) {
+  return createRuleCatalogService({
+    fetchText: createRuleTextFetcher(),
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      const match = /\/geosite\/([^/]+)\.list$/.exec(url);
+      if (match) {
+        const name = decodeURIComponent(match[1]);
+        const cached = listSnapshot ? listSnapshot.get(name) ?? null : await load<string>(`list:${name}`);
+        return cached === null ? new Response(null, { status: 404 }) : new Response(cached, { status: 200 });
+      }
+      return fetch(input, init);
+    },
+    getGitHubToken: () => bindings.GITHUB_TOKEN,
+    logger: console,
+    loadIndex: () => load<RemoteRuleIndex>("index"),
+    saveIndex: (index) => save("index", index),
+    loadDiscovery: (key) => load<CnRuleCandidateDiscovery>(`discovery:${key}`),
+    saveDiscovery: (key, value) => save(`discovery:${key}`, value),
+    serveStaleWithoutRefresh: true,
+    serveCachedOnly: true,
+  });
+}
+
+const service = createCloudflareRuleCatalog();
 
 export const searchRules = service.searchRules;
 export async function getCnRuleCandidateDiscovery(params: { moduleIds: string[]; excludedRuleKeys?: string[]; force?: boolean; now?: number }): Promise<CnRuleCandidateDiscovery> {
-  try { return await service.getCnRuleCandidateDiscovery(params); }
+  const catalog = params.force ? createCloudflareRuleCatalog() : service;
+  try { return await catalog.getCnRuleCandidateDiscovery(params); }
   catch (error) {
     if (!(error instanceof RuleIndexUnavailableError)) throw error;
     const row = await bindings.DB.prepare(`SELECT "value" FROM "RuleCatalogCache" WHERE "key" LIKE 'discovery:%' ORDER BY "updatedAt" DESC LIMIT 1`)
@@ -61,7 +68,7 @@ export async function getCnRuleCandidateDiscovery(params: { moduleIds: string[];
     return { ...all, parents, allItems, items: allItems.filter((item) => item.actionable), source: "stale" };
   }
 }
-export const refreshRuleIndex = service.refreshRuleIndex;
+export const refreshRuleIndex = () => createCloudflareRuleCatalog().refreshRuleIndex();
 
 export async function enqueueRuleCatalogRefresh(): Promise<void> {
   const index = await load<RemoteRuleIndex>("index");
@@ -112,14 +119,17 @@ export async function processRuleCatalogRefresh(): Promise<void> {
 export async function processRuleListBatch(message: unknown): Promise<void> {
   const names = (message as { names?: unknown })?.names;
   if (!Array.isArray(names) || names.length > 15) return;
+  const fetchRuleText = createRuleTextFetcher();
   for (const name of names) {
     if (typeof name !== "string" || !/^[a-z0-9_@-]+$/i.test(name)) continue;
-    const response = await fetch(`${RAW_LIST_BASE}${encodeURIComponent(name)}.list`, { headers: { "User-Agent": "SubBoost" } });
-    if (!response.ok) throw new Error(`Rule list fetch returned ${response.status}`);
-    const length = Number(response.headers.get("content-length") || "0");
-    if (length > 500_000) throw new Error("Rule list exceeds cache limit");
-    const body = await response.text();
-    if (body.length > 500_000) throw new Error("Rule list exceeds cache limit");
+    const body = await fetchRuleText(
+      fetch,
+      RAW_LIST_BASE + encodeURIComponent(name) + ".list",
+      { "User-Agent": "SubBoost" },
+      MAX_RULE_LIST_BYTES,
+      (status) => "Rule list fetch returned " + status,
+    );
+    checkRuleListLineCount(body);
     await save(`list:${name}`, body);
   }
   const expected = await load<string[]>("expected-lists") ?? [];
@@ -132,14 +142,10 @@ export async function processRuleCompose(): Promise<void> {
   const modules = PROXY_GROUP_MODULES.map((module) => module.id);
   const rows = await bindings.DB.prepare(`SELECT "key", "value" FROM "RuleCatalogCache" WHERE "key" LIKE 'list:%'`)
     .all<{ key: string; value: string }>();
-  listSnapshot = new Map((rows.results ?? []).map((row) => {
+  const listSnapshot = new Map((rows.results ?? []).map((row) => {
     try { return [row.key.slice(5), JSON.parse(row.value) as string]; } catch { return [row.key.slice(5), ""]; }
   }));
-  try {
-    await service.getCnRuleCandidateDiscovery({ moduleIds: modules, force: true });
-  } finally {
-    listSnapshot = null;
-  }
+  await createCloudflareRuleCatalog(listSnapshot).getCnRuleCandidateDiscovery({ moduleIds: modules, force: true });
 }
 
 export async function queueRuleCatalogRefresh(): Promise<void> {

@@ -1,3 +1,4 @@
+import type { fetchRuleText } from "./transport";
 import type { CnCandidateParent, CnRuleCandidate } from "@subboost/core/rules/cn-candidate-utils";
 import type { RuleSetInfo } from "@subboost/core/rules/metadata";
 
@@ -103,6 +104,7 @@ export type CnRuleCandidateResponse = {
 
 export type RuleCatalogServiceOptions = {
   fetchImpl?: typeof fetch;
+  fetchText?: typeof fetchRuleText;
   now?: () => number;
   cacheTtlMs?: number;
   userAgent?: string;
