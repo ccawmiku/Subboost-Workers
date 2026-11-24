@@ -4,9 +4,9 @@ AI 使用与前端相同的订阅读取、保存、刷新接口和服务。配�
 
 ## 创建密钥
 
-在“账户设置 → AI / API Key”中填写名称、选择只读或读写权限以及有效期，然后创建。完整密钥只显示一次，数据库仅保存摘要。可随时在同一页面撤销；修改管理员密码也会使已有密钥失效。
+在“账户设置 → API Key”中填写名称、选择只读或读写权限以及有效期，然后创建。完整密钥仅显示一次，数据库仅保存摘要。可随时在同一页面单条撤销或一键全部撤销。
 
-认证头：`Authorization: Bearer <API_KEY>`。密钥只放在请求头，不放在 URL 中。
+认证头：`Authorization: Bearer <API_KEY>`。密钥只放在请求头，不放在 URL 中。如果部署在 Cloudflare Access 之后，自动化脚本需同时附带 Zero Trust Service Token 请求头（`CF-Access-Client-Id` 与 `CF-Access-Client-Secret`）；Service Token 不能访问账户管理或删除界面。
 
 登录前端后可以点击“打开 AI 接口说明”，或用 API Key 读取 `GET /api/subscriptions/schema` 获取 OpenAPI 文档。
 
@@ -23,7 +23,7 @@ AI 使用与前端相同的订阅读取、保存、刷新接口和服务。配�
 1. GET 订阅详情，保存响应中的完整 `subscription.config` 和 `ETag`。
 2. 在该 config 中仅修改需要的字段，保留其他配置、稳定组 ID 和节点来源信息。
 3. PUT `{"config": 修改后的完整config}`，请求头带 `Content-Type: application/json` 和 `If-Match: 刚才的ETag`。也可以单独修改 `name`、`autoUpdateInterval` 等前端已有字段。
-4. 保存后重新 GET，确认修改。YAML 继续通过既有队列生成。
+4. 保存后重新 GET，确认修改。若订阅配置不依赖远程拉取且生成尺寸未超限，保存时会同步写入 D1 YAML 缓存并立即可读；其余情况继续通过队列生成。
 
 `config` 与前端保存方式相同，是完整对象替换，不是递归合并。不要只提交一个局部 config；未打算修改的字段必须保留。
 
@@ -46,6 +46,6 @@ npm --workspace @subboost/local run build:vinext
 node local/scripts/verify-subscription-api.cjs
 ```
 
-脚本仅创建隔离的本地 Workers/D1 实例，验证密钥生命周期、与前端共用保存逻辑、版本冲突和循环配置拒绝。
+脚本仅创建隔离的本地 Workers/D1 实例，验证 Cloudflare Access JWT、CSRF、Service Token + API Key 生命周期、公网 YAML 兼容与版本冲突拒绝。
 
 Mihomo 实际切换测试可通过 `SUBBOOST_MIHOMO_PATH` 指向本机内核，再运行 `packages/core/src/generator/mihomo-dialer.integration.test.ts`。测试仅使用本机模拟代理，验证直连失败后的中转与恢复后的回切。

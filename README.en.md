@@ -2,7 +2,7 @@
 
 [中文（默认）](README.md) · [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) · [License](LICENSE) · [Modification notice](NOTICE.md) · [AI subscription API (Chinese)](docs/SUBSCRIPTION_API.md)
 
-This is an **unofficial Cloudflare edition** of [SubBoost](https://github.com/SubBoost/subboost). It runs the subscription conversion and management UI on Workers, D1, and Queues. Deploy your own instance and create your own administrator. This repository does not include a shared account, database, or subscription service.
+This is an **unofficial Cloudflare edition** of [SubBoost](https://github.com/SubBoost/subboost). It runs the subscription conversion and management UI on Workers, D1, and Queues with Cloudflare Access (Zero Trust) authentication. Deploy your own instance and configure your Access policies; this repository does not include a shared account, database, or subscription service.
 
 ## What it does
 
@@ -11,7 +11,7 @@ This is an **unofficial Cloudflare edition** of [SubBoost](https://github.com/Su
 - Runs as a single-administrator Cloudflare instance, with at most 100 nodes per subscription, 20 subscriptions per instance, and 10 sources per subscription.
 - Uses a Queue for source previews, subscription refreshes, and YAML generation. Whether Cloudflare's free allowance is sufficient depends on current limits and your workload.
 
-**Get started:** follow the [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) to create your Worker, D1 database, Queue, and secrets. It also covers administrator setup, updates, backups, and common 403 errors. See the [runtime overview](local/cloudflare/README.md) for component roles.
+**Get started:** follow the [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) to create your Worker, D1 database, Queue, Access policies (including the YAML Bypass rules), and secrets. It also covers zero-downtime migration, updates, backups, upstream syncing, and common 403 errors. See the [runtime overview](local/cloudflare/README.md) for component roles.
 
 ## Relationship to upstream
 
@@ -28,7 +28,15 @@ npm run test:unit
 npm run local:typecheck
 ```
 
-Build for Cloudflare with `npm --prefix local run build:vinext`. Never commit local deployment configuration, Worker secrets, database backups, or real subscription links. The public configuration template is [wrangler.example.jsonc](local/wrangler.example.jsonc). See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for contribution guidance.
+Cloudflare typecheck, build, and Miniflare verification commands:
+
+```powershell
+npm --workspace @subboost/local run cf:typecheck
+npm --prefix local run build:vinext
+node local/scripts/verify-subscription-api.cjs
+```
+
+Never commit local deployment configuration, Worker secrets, database backups, or real subscription links. The public configuration template is [wrangler.example.jsonc](local/wrangler.example.jsonc). See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for contribution guidance.
 
 ## License and source
 
