@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { readJsoncFile } from "./read-jsonc.mjs";
 
 const localDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const configPath = path.join(localDir, "wrangler.production.jsonc");
@@ -67,7 +68,7 @@ function decrypt(encrypted) {
 }
 
 function databaseName() {
-  const config = JSON.parse(readFileSync(configPath, "utf8"));
+  const config = readJsoncFile(configPath);
   return config.d1_databases?.[0]?.database_name;
 }
 
