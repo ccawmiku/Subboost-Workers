@@ -68,7 +68,7 @@ export async function authorizeHumanAccessRequest(request: Request): Promise<Hum
       error: "Human Cloudflare Access login required.",
     };
   }
-  const csrf = assertAccessCsrf(request, result.identity.source);
+  const csrf = assertAccessCsrf(request);
   if (!csrf.ok) return csrf;
   const admin = await resolveSingleAdmin(result.identity.email);
   return { ok: true, admin };

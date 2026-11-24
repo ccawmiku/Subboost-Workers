@@ -137,12 +137,11 @@ export function isDevBypassAllowed(request: Request, config: AccessEnvConfig): b
   }
 }
 
-/** Verifies same-origin guarantees for state-changing requests authenticated via Access cookie. */
+/** Verifies same-origin guarantees before a browser session can change state. */
 export function assertAccessCsrf(
-  request: Request,
-  source: AccessTokenSource
+  request: Request
 ): { ok: true } | { ok: false; status: 403; code: "FORBIDDEN"; error: string } {
-  if (SAFE_HTTP_METHODS.has(request.method.toUpperCase()) || source !== "cookie") {
+  if (SAFE_HTTP_METHODS.has(request.method.toUpperCase())) {
     return { ok: true };
   }
   const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
@@ -161,7 +160,7 @@ export function assertAccessCsrf(
     }
   }
   if (secFetchSite === "same-origin") return { ok: true };
-  return { ok: false, status: 403, code: "FORBIDDEN", error: "Origin verification failed for cookie authentication." };
+  return { ok: false, status: 403, code: "FORBIDDEN", error: "Same-origin verification required." };
 }
 
 /** Authenticates an incoming request against Cloudflare Access JWTs and configured policies. */

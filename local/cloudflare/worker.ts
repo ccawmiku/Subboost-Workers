@@ -13,7 +13,7 @@ import {
 } from "./rule-catalog";
 import { guardSubscriptionMutation } from "./request-guards";
 import { usageSnapshot } from "./usage";
-import { assertAccessCsrf, authenticateAccessRequest, extractAccessToken } from "./access-auth";
+import { assertAccessCsrf, authenticateAccessRequest } from "./access-auth";
 import { authorizeHumanAccessRequest, runWithAccessRequest } from "./auth";
 import { authenticateSubscriptionApiKey } from "../src/lib/subscription-api-keys";
 
@@ -70,10 +70,10 @@ async function authorizeApiRequest(request: Request, pathname: string): Promise<
     return auth.ok ? null : jsonResponse({ error: auth.error, code: auth.code }, auth.status);
   }
   if (isApiKeyEligibleSubscriptionRoute(request.method, pathname) && isBearerApiKeyHeader(request.headers.get("authorization"))) {
-    if (extractAccessToken(request)) {
-      const access = await authenticateAccessRequest(request);
-      if (!access.ok) return jsonResponse({ error: access.error, code: access.code }, access.status);
-      const csrf = assertAccessCsrf(request, access.identity.source);
+    const access = await authenticateAccessRequest(request);
+    if (!access.ok) return jsonResponse({ error: access.error, code: access.code }, access.status);
+    if (access.identity.kind === "user" || access.identity.source === "cookie") {
+      const csrf = assertAccessCsrf(request);
       if (!csrf.ok) return jsonResponse({ error: csrf.error, code: csrf.code }, csrf.status);
     }
     const keyIdentity = await authenticateSubscriptionApiKey(request);
@@ -112,8 +112,7 @@ const worker = {
     }
 
     if (request.method === "POST" && pathname === "/api/auth/logout") {
-      const source = extractAccessToken(request)?.source ?? "cookie";
-      const csrf = assertAccessCsrf(request, source);
+      const csrf = assertAccessCsrf(request);
       if (!csrf.ok) return jsonResponse({ error: csrf.error, code: csrf.code }, csrf.status);
       return new Response(JSON.stringify({ success: true, logoutUrl: "/cdn-cgi/access/logout" }), {
         status: 200,

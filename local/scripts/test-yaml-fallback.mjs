@@ -13,20 +13,21 @@ if (!queueName) throw new Error("Missing staging Queue name.");
 const apiKey = process.env.SUBBOOST_API_KEY?.trim() || "";
 if (!apiKey) throw new Error("Set SUBBOOST_API_KEY (write permission) to run staging stale fallback checks.");
 
-const accessHeaders = process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET
-  ? {
-      "CF-Access-Client-Id": process.env.CF_ACCESS_CLIENT_ID,
-      "CF-Access-Client-Secret": process.env.CF_ACCESS_CLIENT_SECRET,
-    }
-  : {};
-const authHeaders = { ...accessHeaders, Authorization: `Bearer ${apiKey}` };
+const clientId = process.env.CF_ACCESS_CLIENT_ID;
+const clientSecret = process.env.CF_ACCESS_CLIENT_SECRET;
+if (!clientId || !clientSecret) throw new Error("Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for staging Access.");
+const authHeaders = {
+  "CF-Access-Client-Id": clientId,
+  "CF-Access-Client-Secret": clientSecret,
+  Authorization: `Bearer ${apiKey}`,
+};
 
 function queue(action) {
   const result = spawnSync(process.execPath, [wrangler, "queues", action, queueName], { cwd: localDir, stdio: "pipe", encoding: "utf8" });
   if (result.status !== 0) throw new Error(`Queue ${action} failed: ${(result.stderr || result.stdout).slice(-300)}`);
 }
 
-const list = await fetch(`${base}/api/subscriptions`, { headers: authHeaders });
+const list = await fetch(`${base}/api/subscriptions`, { headers: authHeaders, redirect: "manual" });
 if (!list.ok) throw new Error(`Staging subscription list failed: ${list.status}`);
 const subscriptions = (await list.json()).subscriptions;
 let selected;
@@ -36,9 +37,10 @@ for (const subscription of subscriptions) {
 }
 if (!selected) throw new Error("No ready staging subscription");
 
-const getDetail = async () => fetch(`${base}/api/subscriptions/${encodeURIComponent(selected.id)}`, { headers: authHeaders });
+const getDetail = async () => fetch(`${base}/api/subscriptions/${encodeURIComponent(selected.id)}`, { headers: authHeaders, redirect: "manual" });
 const patch = async (name, etag) => fetch(`${base}/api/subscriptions/${encodeURIComponent(selected.id)}`, {
   method: "PUT",
+  redirect: "manual",
   headers: { "Content-Type": "application/json", ...authHeaders, "If-Match": etag },
   body: JSON.stringify({ name }),
 });

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkCloudflareLive } from "./check-cloudflare-live.mjs";
 
 const localDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const target = process.argv[2];
@@ -84,8 +85,5 @@ let url = process.env.SUBBOOST_PUBLIC_URL || source.vars?.APP_URL;
 if (!url && existsSync(secretsPath)) {
   try { url = JSON.parse(readFileSync(secretsPath, "utf8")).APP_URL; } catch { /* Older local secret formats need an explicit URL. */ }
 }
-if (url) {
-  const response = await fetch(`${url.replace(/\/+$/, "")}/api/health/live`);
-  if (!response.ok) throw new Error(`Deployed health check failed: ${response.status}`);
-}
+if (url) await checkCloudflareLive(url);
 console.log(`Deployed ${target} Worker ${source.name}${url ? ` at ${url}` : ". Check the URL printed by Wrangler."}`);

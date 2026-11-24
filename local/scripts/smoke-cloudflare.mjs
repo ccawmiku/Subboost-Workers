@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { checkCloudflareLive } from "./check-cloudflare-live.mjs";
 
 const target = process.argv[2];
 if (!["staging", "production"].includes(target)) {
@@ -20,6 +21,7 @@ const accessHeaders = serviceClientId && serviceClientSecret
 async function call(path, options = {}) {
   return fetch(`${base}${path}`, {
     ...options,
+    redirect: "manual",
     headers: { ...accessHeaders, ...(options.headers || {}) },
   });
 }
@@ -28,17 +30,18 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-assert((await call("/api/health/live")).status === 200, "/api/health/live failed");
-assert((await call("/api/auth/login", { method: "POST" })).status !== 200, "Legacy login endpoint must stay disabled");
+await checkCloudflareLive(base);
+if (serviceClientId && serviceClientSecret) {
+  assert((await call("/api/auth/login", { method: "POST" })).status === 410, "Legacy login endpoint must return 410");
+  assert((await call("/api/health/ready")).status === 200, "/api/health/ready failed");
+}
 
 if (!apiKey) {
-  console.log(`${target}: public health check passed. Set SUBBOOST_API_KEY (and optional CF_ACCESS_CLIENT_ID/SECRET) to test subscription routes.`);
+  console.log(`${target}: public health check passed. Set SUBBOOST_API_KEY and CF_ACCESS_CLIENT_ID/SECRET to test subscription routes.`);
   process.exit(0);
 }
 
-if (Object.keys(accessHeaders).length > 0) {
-  assert((await call("/api/health/ready")).status === 200, "/api/health/ready failed");
-}
+assert(serviceClientId && serviceClientSecret, "Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET to test subscription routes.");
 
 const list = await call("/api/subscriptions", { headers: { Authorization: `Bearer ${apiKey}` } });
 assert(list.status === 200, `Subscription list failed: ${list.status}`);
@@ -48,8 +51,8 @@ for (const subscription of subscriptions) {
     `/api/subscriptions/${encodeURIComponent(subscription.token)}/config.yaml`,
     `/sub/${encodeURIComponent(subscription.token)}/config.yaml`,
   ]) {
-    const response = await fetch(`${base}${urlPath}`);
-    assert(response.status === 200 || response.status === 503, `Unexpected YAML response at ${urlPath}: ${response.status}`);
+    const response = await fetch(`${base}${urlPath}`, { redirect: "manual" });
+    assert(response.status === 200 || response.status === 503, `Unexpected YAML response: ${response.status}`);
   }
 }
 console.log(`${target}: health, API key listing, and ${subscriptions.length} public YAML endpoints passed.`);

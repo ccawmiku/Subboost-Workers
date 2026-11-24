@@ -74,6 +74,7 @@ process.chdir(path.resolve(__dirname, "../.."));
 
     const userHeader = { "Cf-Access-Jwt-Assertion": userJwt };
     const userCookie = { Cookie: `CF_Authorization=${userJwt}` };
+    const browserHeaders = { ...userHeader, ...userCookie, Origin: "http://127.0.0.1:8787", "Sec-Fetch-Site": "same-origin" };
     const serviceHeader = { "Cf-Access-Jwt-Assertion": serviceJwt };
 
     async function call(url, method = "GET", data, headers = {}) {
@@ -132,7 +133,9 @@ process.chdir(path.resolve(__dirname, "../.."));
     );
 
     // 4. Create API Key & Subscription via Access header + same-origin cookie
-    const keyResult = await call("/api/settings/api-keys", "POST", { name: "runtime AI", permission: "write", expiresInDays: 7 }, userHeader);
+    const keyInput = { name: "runtime AI", permission: "write", expiresInDays: 7 };
+    assert.equal((await call("/api/settings/api-keys", "POST", keyInput, userHeader)).status, 403);
+    const keyResult = await call("/api/settings/api-keys", "POST", keyInput, browserHeaders);
     assert.equal(keyResult.status, 201, JSON.stringify(keyResult.body));
     const auth = { ...serviceHeader, Authorization: `Bearer ${keyResult.body.key}` };
 
@@ -175,9 +178,9 @@ process.chdir(path.resolve(__dirname, "../.."));
     }
     assert.equal((await call("/api/subscriptions/%E0%A4%A/config.yaml")).status, 400);
 
-    // 6. Service Token + API Key CRUD, ETag conflict, cycle rejection, read-only isolation, and Bypass API key path
+    // 6. Service Token + API Key CRUD, ETag conflict, cycle rejection and read-only isolation
     assert.equal((await call("/api/subscriptions", "GET", undefined, auth)).status, 200);
-    assert.equal((await call("/api/subscriptions", "GET", undefined, { Authorization: `Bearer ${keyResult.body.key}` })).status, 200);
+    assert.equal((await call("/api/subscriptions", "GET", undefined, { Authorization: `Bearer ${keyResult.body.key}` })).status, 401);
     assert.equal((await call("/api/subscriptions/schema", "GET", undefined, auth)).body.openapi, "3.1.0");
     const read = await call(url, "GET", undefined, auth);
     assert.equal(read.status, 200, JSON.stringify(read.body));
@@ -204,11 +207,11 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal((await call(url, "PUT", { config: broken }, { ...auth, "If-Match": latest.headers.get("etag") })).status, 400);
     assert.equal((await call(url, "GET", undefined, userCookie)).body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
 
-    const ro = await call("/api/settings/api-keys", "POST", { name: "readonly", permission: "read", expiresInDays: 7 }, userHeader);
+    const ro = await call("/api/settings/api-keys", "POST", { name: "readonly", permission: "read", expiresInDays: 7 }, browserHeaders);
     const roAuth = { ...serviceHeader, Authorization: `Bearer ${ro.body.key}` };
     assert.equal((await call(url, "GET", undefined, roAuth)).status, 200);
     assert.equal((await call(url, "PUT", { name: "not allowed" }, { ...roAuth, "If-Match": latest.headers.get("etag") })).status, 403);
-    const revoked = await call("/api/settings/api-keys/" + keyResult.body.metadata.id, "DELETE", undefined, userHeader);
+    const revoked = await call("/api/settings/api-keys/" + keyResult.body.metadata.id, "DELETE", undefined, browserHeaders);
     assert.equal(revoked.status, 200);
     assert.equal((await call(url, "GET", undefined, auth)).status, 401);
     const listed = await call("/api/settings/api-keys", "GET", undefined, userHeader);
@@ -217,7 +220,7 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal(JSON.stringify(storage.results).includes(ro.body.key), false);
 
     // 7. Logout clears cookies and returns Cloudflare Access logoutUrl
-    const logoutRes = await call("/api/auth/logout", "POST", undefined, userHeader);
+    const logoutRes = await call("/api/auth/logout", "POST", undefined, browserHeaders);
     assert.equal(logoutRes.status, 200);
     assert.equal(logoutRes.body.logoutUrl, "/cdn-cgi/access/logout");
 
