@@ -1,20 +1,11 @@
-import { env } from "cloudflare:workers";
+import { getCloudflareEnv } from "./env";
 import { logInfo } from "./logger";
-
-type Statement = {
-  bind(...values: unknown[]): Statement;
-  first<T>(): Promise<T | null>;
-  all<T>(): Promise<{ results: T[] }>;
-  run(): Promise<unknown>;
-};
-type D1Database = { prepare(sql: string): Statement };
-type Queue = { send(body: unknown): Promise<void> };
-const bindings = env as unknown as { DB: D1Database; YAML_QUEUE: Queue };
 
 const CLEANUP_INTERVAL_MS = 55 * 60_000;
 const AUTO_UPDATE_BATCH_LIMIT = 20;
 
 async function runPeriodicCleanup(now: Date): Promise<void> {
+  const bindings = getCloudflareEnv();
   const nowIso = now.toISOString();
   const staleBefore = new Date(now.getTime() - CLEANUP_INTERVAL_MS).toISOString();
   const claimed = await bindings.DB.prepare(`
@@ -34,6 +25,7 @@ async function runPeriodicCleanup(now: Date): Promise<void> {
 }
 
 export async function enqueueDueAutoUpdates(now = new Date()): Promise<number> {
+  const bindings = getCloudflareEnv();
   await runPeriodicCleanup(now);
   const nowIso = now.toISOString();
   const nowSeconds = Math.floor(now.getTime() / 1000);

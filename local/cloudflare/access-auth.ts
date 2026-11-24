@@ -1,5 +1,5 @@
-import { env } from "cloudflare:workers";
 import { createLocalJWKSet, createRemoteJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
+import { getCloudflareEnv } from "./env";
 
 export type AccessTokenSource = "header" | "cookie";
 
@@ -33,7 +33,7 @@ const remoteJwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
 let localJwksCache: { raw: string; jwks: ReturnType<typeof createLocalJWKSet> } | null = null;
 
 function readConfig(overrides?: AccessEnvConfig): AccessEnvConfig {
-  const workerEnv = env as unknown as AccessEnvConfig;
+  const workerEnv = getCloudflareEnv();
   return {
     CF_ACCESS_TEAM_DOMAIN: overrides?.CF_ACCESS_TEAM_DOMAIN ?? workerEnv.CF_ACCESS_TEAM_DOMAIN,
     CF_ACCESS_AUD: overrides?.CF_ACCESS_AUD ?? workerEnv.CF_ACCESS_AUD,

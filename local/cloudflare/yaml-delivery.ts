@@ -1,16 +1,8 @@
-import { env } from "cloudflare:workers";
 import type { GeneratedSubscriptionYaml } from "../src/lib/subscription-service";
 import type { PrebuiltSubscriptionYaml } from "../src/lib/yaml-jobs";
+import { getCloudflareEnv } from "./env";
 
 type Row = Record<string, unknown>;
-type Statement = {
-  bind(...values: unknown[]): Statement;
-  first<T = Row>(): Promise<T | null>;
-  run(): Promise<{ meta: { changes: number } }>;
-};
-type D1Database = { prepare(sql: string): Statement };
-type Queue = { send(body: unknown): Promise<void> };
-const bindings = env as unknown as { DB: D1Database; YAML_QUEUE: Queue };
 
 const MAX_D1_YAML_BYTES = 1_000_000;
 const ACCESS_TOUCH_INTERVAL_MS = 15 * 60_000;
@@ -30,7 +22,7 @@ type CachedYaml = {
 };
 
 async function subscriptionByToken(token: string): Promise<SubscriptionVersion | null> {
-  return bindings.DB.prepare(`SELECT "id", "updatedAt", "lastAccessedAt" FROM "Subscription" WHERE "token" = ?`)
+  return getCloudflareEnv().DB.prepare(`SELECT "id", "updatedAt", "lastAccessedAt" FROM "Subscription" WHERE "token" = ?`)
     .bind(token)
     .first<SubscriptionVersion>();
 }
@@ -38,7 +30,7 @@ async function subscriptionByToken(token: string): Promise<SubscriptionVersion |
 async function claimGeneration(subscription: SubscriptionVersion): Promise<boolean> {
   const now = new Date();
   const retryBefore = new Date(now.getTime() - 60_000).toISOString();
-  const result = await bindings.DB.prepare(`
+  const result = await getCloudflareEnv().DB.prepare(`
     INSERT INTO "SubscriptionYamlCache" ("subscriptionId", "sourceUpdatedAt", "status", "enqueuedAt", "failureCount")
     VALUES (?, ?, 'pending', ?, 0)
     ON CONFLICT("subscriptionId") DO UPDATE SET
@@ -72,13 +64,14 @@ function readyResult(cached: CachedYaml, subscription: SubscriptionVersion, stal
 }
 
 async function recordGenerationFailure(subscriptionId: string, sourceUpdatedAt: string, error: unknown): Promise<void> {
-  const row = await bindings.DB.prepare(`SELECT "failureCount" FROM "SubscriptionYamlCache" WHERE "subscriptionId" = ? AND "sourceUpdatedAt" = ?`)
+  const db = getCloudflareEnv().DB;
+  const row = await db.prepare(`SELECT "failureCount" FROM "SubscriptionYamlCache" WHERE "subscriptionId" = ? AND "sourceUpdatedAt" = ?`)
     .bind(subscriptionId, sourceUpdatedAt).first<{ failureCount: number }>();
   if (!row) return;
   const nextCount = Math.min(20, row.failureCount + 1);
   const retrySeconds = Math.min(3600, 60 * 2 ** Math.min(6, nextCount - 1));
   const safeMessage = error instanceof Error ? error.name.slice(0, 80) : "YAML generation failed";
-  await bindings.DB.prepare(`
+  await db.prepare(`
     UPDATE "SubscriptionYamlCache" SET "status" = 'error', "failureCount" = ?, "nextRetryAt" = ?, "lastError" = ?
     WHERE "subscriptionId" = ? AND "sourceUpdatedAt" = ?
   `).bind(nextCount, new Date(Date.now() + retrySeconds * 1000).toISOString(), safeMessage, subscriptionId, sourceUpdatedAt).run();
@@ -94,7 +87,7 @@ export async function touchSubscriptionAccessedAt(subscriptionId?: string, lastA
   }
   const nowIso = new Date(nowMs).toISOString();
   const staleBeforeIso = new Date(nowMs - ACCESS_TOUCH_INTERVAL_MS).toISOString();
-  await bindings.DB.prepare(`
+  await getCloudflareEnv().DB.prepare(`
     UPDATE "Subscription" SET "lastAccessedAt" = ?
     WHERE "id" = ? AND ("lastAccessedAt" IS NULL OR "lastAccessedAt" <= ?)
   `).bind(nowIso, subscriptionId, staleBeforeIso).run();
@@ -103,7 +96,7 @@ export async function touchSubscriptionAccessedAt(subscriptionId?: string, lastA
 export async function getSubscriptionYamlForDelivery(token: string): Promise<GeneratedSubscriptionYaml | "pending" | null> {
   const subscription = await subscriptionByToken(token);
   if (!subscription) return null;
-  const cached = await bindings.DB.prepare(`
+  const cached = await getCloudflareEnv().DB.prepare(`
     SELECT "sourceUpdatedAt", "status", "yaml", "name", "subscriptionInfo", "cacheExpirySeconds", "autoUpdateIntervalSeconds", "isAdmin", "failureCount", "nextRetryAt"
     FROM "SubscriptionYamlCache" WHERE "subscriptionId" = ?
   `).bind(subscription.id).first<CachedYaml>();
@@ -117,7 +110,7 @@ export async function getSubscriptionYamlForDelivery(token: string): Promise<Gen
 }
 
 export async function getYamlGenerationFailure(token: string): Promise<{ retryAfterSeconds: number } | null> {
-  const row = await bindings.DB.prepare(`
+  const row = await getCloudflareEnv().DB.prepare(`
     SELECT c."nextRetryAt" FROM "SubscriptionYamlCache" c
     JOIN "Subscription" s ON s."id" = c."subscriptionId"
     WHERE s."token" = ? AND c."status" = 'error' AND c."sourceUpdatedAt" = s."updatedAt"
@@ -132,7 +125,7 @@ export async function storePrebuiltSubscriptionYaml(prebuilt: PrebuiltSubscripti
     return false;
   }
   const now = new Date().toISOString();
-  const result = await bindings.DB.prepare(`
+  const result = await getCloudflareEnv().DB.prepare(`
     INSERT INTO "SubscriptionYamlCache" (
       "subscriptionId", "sourceUpdatedAt", "status", "enqueuedAt", "yaml", "name",
       "subscriptionInfo", "cacheExpirySeconds", "autoUpdateIntervalSeconds", "isAdmin",
@@ -172,7 +165,7 @@ export async function storePrebuiltSubscriptionYaml(prebuilt: PrebuiltSubscripti
 async function enqueueVersion(subscription: SubscriptionVersion, token: string): Promise<void> {
   if (await claimGeneration(subscription)) {
     try {
-      await bindings.YAML_QUEUE.send({ subscriptionId: subscription.id, token, sourceUpdatedAt: subscription.updatedAt });
+      await getCloudflareEnv().YAML_QUEUE.send({ subscriptionId: subscription.id, token, sourceUpdatedAt: subscription.updatedAt });
     } catch (error) {
       await recordGenerationFailure(subscription.id, subscription.updatedAt, error);
       throw error;
@@ -191,20 +184,21 @@ export async function processYamlGenerationMessage(message: unknown): Promise<vo
   if (typeof job.subscriptionId !== "string" || typeof job.token !== "string" || typeof job.sourceUpdatedAt !== "string") return;
   const before = await subscriptionByToken(job.token);
   if (!before || before.id !== job.subscriptionId || before.updatedAt !== job.sourceUpdatedAt) return;
+  const db = getCloudflareEnv().DB;
   try {
     const { generateSubscriptionYaml } = await import("../src/lib/subscription-service");
     const generated = await generateSubscriptionYaml(job.token, false);
     const after = await subscriptionByToken(job.token);
     if (!after || after.updatedAt !== before.updatedAt) return;
     if (!generated) {
-      await bindings.DB.prepare(`UPDATE "SubscriptionYamlCache" SET "status" = 'empty', "yaml" = NULL, "lastError" = NULL WHERE "subscriptionId" = ? AND "sourceUpdatedAt" = ?`)
+      await db.prepare(`UPDATE "SubscriptionYamlCache" SET "status" = 'empty', "yaml" = NULL, "lastError" = NULL WHERE "subscriptionId" = ? AND "sourceUpdatedAt" = ?`)
         .bind(before.id, before.updatedAt).run();
       return;
     }
     if (new TextEncoder().encode(generated.yaml).byteLength > MAX_D1_YAML_BYTES) {
       throw new Error("Generated YAML exceeds personal D1 cache limit");
     }
-    await bindings.DB.prepare(`
+    await db.prepare(`
       UPDATE "SubscriptionYamlCache" SET
         "status" = 'ready', "yaml" = ?, "name" = ?, "subscriptionInfo" = ?,
         "cacheExpirySeconds" = ?, "autoUpdateIntervalSeconds" = ?, "isAdmin" = ?, "lastError" = NULL, "nextRetryAt" = NULL
