@@ -4,8 +4,8 @@ import { pathToFileURL } from "node:url";
 export const REVIEW_COMMENT_MARKER = "<!-- subboost-pr-review-agent -->";
 export const NON_APPROVAL_FOOTER = "> 本审查由自动化 Agent 生成，仅作人工评审参考，绝不会代为批准（APPROVE）或合并 PR。";
 
-const DEFAULT_GITHUB_MODELS_URL = "https://models.github.ai/inference/chat/completions";
-const DEFAULT_GITHUB_MODELS = ["openai/gpt-4.1", "openai/gpt-4o-mini"];
+const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
+const DEFAULT_AI_MODELS = ["gpt-4.1", "gpt-4o-mini"];
 const MAX_DIFF_CHARS = 45_000;
 
 const SENSITIVE_FILE_PATTERNS = [
@@ -54,8 +54,43 @@ function isCloudflareRuntimeSource(filename) {
   );
 }
 
+function bucketFilesByArea(files) {
+  const counts = {
+    "`local/cloudflare/`": 0,
+    "`local/src & app/`": 0,
+    "`packages/`": 0,
+    "测试文件": 0,
+    "文档": 0,
+    "`.github/`": 0,
+    "其他": 0,
+  };
+
+  for (const file of files) {
+    const filename = String(file.filename || "");
+    if (/\.(test|spec)\.[cm]?[jt]sx?$/i.test(filename) || filename.startsWith("test/")) {
+      counts["测试文件"] += 1;
+    } else if (filename.startsWith("local/cloudflare/")) {
+      counts["`local/cloudflare/`"] += 1;
+    } else if (filename.startsWith("local/src/") || filename.startsWith("local/app/")) {
+      counts["`local/src & app/`"] += 1;
+    } else if (filename.startsWith("packages/")) {
+      counts["`packages/`"] += 1;
+    } else if (filename.startsWith(".github/")) {
+      counts["`.github/`"] += 1;
+    } else if (/\.md$/i.test(filename) || filename.startsWith("docs/")) {
+      counts["文档"] += 1;
+    } else {
+      counts["其他"] += 1;
+    }
+  }
+
+  return Object.entries(counts)
+    .filter(([, count]) => count > 0)
+    .map(([label, count]) => `${label} (${count})`);
+}
+
 /**
- * 对 PR 变更文件和新增 diff 行执行离线确定性规范与安全检查。
+ * 对 PR 变更文件和新增 diff 行执行离线确定性规范、分层统计与安全检查。
  */
 export function runStaticChecks(files) {
   const blockers = [];
@@ -124,6 +159,7 @@ export function runStaticChecks(files) {
     blockers,
     warnings,
     manualChecklist,
+    areaBreakdown: bucketFilesByArea(files),
     stats: {
       changedFiles: files.length,
       nonLockAdditions,
@@ -204,32 +240,37 @@ function buildReviewMessages({ pr, staticReport, diffText }) {
 }
 
 function resolveModelTargets(env) {
-  if (env.AI_REVIEW_API_KEY) {
-    const baseUrl = String(env.AI_REVIEW_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
-    const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
-    return {
-      endpoint,
-      apiKey: env.AI_REVIEW_API_KEY,
-      models: [env.AI_REVIEW_MODEL || "gpt-4.1"],
-    };
+  const apiKey = String(env.AI_REVIEW_API_KEY || "").trim();
+  if (!apiKey) {
+    return null;
   }
-  if (env.GITHUB_TOKEN) {
-    return {
-      endpoint: DEFAULT_GITHUB_MODELS_URL,
-      apiKey: env.GITHUB_TOKEN,
-      models: env.AI_REVIEW_MODEL ? [env.AI_REVIEW_MODEL] : DEFAULT_GITHUB_MODELS,
-    };
-  }
-  return null;
+  const baseUrl = String(env.AI_REVIEW_BASE_URL || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, "");
+  const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
+  const configuredModels = String(env.AI_REVIEW_MODEL || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return {
+    endpoint,
+    apiKey,
+    models: configuredModels.length > 0 ? configuredModels : DEFAULT_AI_MODELS,
+  };
 }
 
 /**
- * 调用 OpenAI 兼容端点或 GitHub Models 生成 AI 评审意见，失败时优雅降级返回原因而不阻断工作流。
+ * 在配置了 AI_REVIEW_API_KEY 时调用 OpenAI 兼容端点生成 AI 评审意见，未配置或失败时优雅降级而不阻断工作流。
  */
 export async function requestAiReview({ pr, files, staticReport, env, fetchImpl = fetch }) {
   const targets = resolveModelTargets(env);
   if (!targets) {
-    return { ok: false, reason: "未检测到模型访问凭据（GITHUB_TOKEN / AI_REVIEW_API_KEY），已跳过 AI 评审。" };
+    return {
+      ok: false,
+      unconfigured: true,
+      reason:
+        "尚未配置 `AI_REVIEW_API_KEY` Secret，当前已完成仓库静态规范、安全防线与分层变更审查；" +
+        "如需开启 AI 深度代码评审，请在仓库 Settings -> Secrets and variables -> Actions 中配置 " +
+        "`AI_REVIEW_API_KEY`（及可选 `AI_REVIEW_BASE_URL`、`AI_REVIEW_MODEL`，支持 OpenAI、Cloudflare Workers AI、Gemini OpenAI 兼容或 DeepSeek 等接口）。",
+    };
   }
 
   const diffText = buildFilteredDiff(files);
@@ -270,20 +311,22 @@ export async function requestAiReview({ pr, files, staticReport, env, fetchImpl 
     }
   }
 
-  return { ok: false, reason: lastReason };
+  return { ok: false, unconfigured: false, reason: lastReason };
 }
 
 /**
- * 拼装包含隐藏标记、确定性检查、AI 意见与人工免责声明的 PR 评论 Markdown。
+ * 拼装包含隐藏标记、确定性检查、分层分布、AI 意见与人工免责声明的 PR 评论 Markdown。
  */
 export function formatReviewComment({ pr, staticReport, aiResult }) {
   const headSha = String(pr.head?.sha || "").slice(0, 7) || "unknown";
+  const areaText = staticReport.areaBreakdown?.length ? staticReport.areaBreakdown.join("、") : "无";
   const lines = [
     REVIEW_COMMENT_MARKER,
     "## PR 自动化审查报告（仅审查参考）",
     "",
     `- 对应提交：\`${headSha}\`（目标分支 \`${pr.base?.ref || "unknown"}\`）`,
     `- 变更统计：${staticReport.stats.changedFiles} 个文件，非 lockfile \`+${staticReport.stats.nonLockAdditions} / -${staticReport.stats.nonLockDeletions}\``,
+    `- 模块分布：${areaText}`,
     "",
     "### 规则与防线预检",
   ];
@@ -309,6 +352,8 @@ export function formatReviewComment({ pr, staticReport, aiResult }) {
   lines.push("");
   if (aiResult.ok) {
     lines.push(`<!-- model: ${aiResult.model} -->`, aiResult.content);
+  } else if (aiResult.unconfigured) {
+    lines.push("### AI 深度审查（未配置密钥，已离线完成预检）", `- ${aiResult.reason}`);
   } else {
     lines.push("### AI 深度审查", `- 已自动降级：${aiResult.reason}`);
   }
