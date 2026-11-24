@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "subboost-local",
-  "compatibility_date": "2026-09-26",
+  "compatibility_date": "2026-11-24",
   "compatibility_flags": [
     "nodejs_compat"
   ],
@@ -10,6 +10,17 @@
     "directory": "dist/client",
     "not_found_handling": "none",
     "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
   },
   "vars": {},
   "d1_databases": [

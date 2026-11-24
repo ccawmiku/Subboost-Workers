@@ -1,13 +1,24 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "subboost-my-instance",
-  "compatibility_date": "2026-09-26",
+  "compatibility_date": "2026-11-24",
   "compatibility_flags": ["nodejs_compat"],
   "main": "cloudflare/worker.ts",
   "assets": {
     "directory": "dist/client",
     "not_found_handling": "none",
     "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
   },
   "vars": {
     "APP_URL": "https://subboost-my-instance.YOUR-SUBDOMAIN.workers.dev",

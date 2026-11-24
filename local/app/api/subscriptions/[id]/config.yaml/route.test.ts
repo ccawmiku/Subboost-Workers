@@ -21,6 +21,7 @@ vi.mock("@local/lib/subscription-service", () => ({
 }));
 
 import { GET } from "./route";
+import * as yamlDelivery from "@local/lib/yaml-delivery";
 
 describe("local subscription YAML route", () => {
   beforeEach(() => {
@@ -57,6 +58,52 @@ describe("local subscription YAML route", () => {
       { limit: 120, windowMs: 60_000 }
     );
     expect(mocks.generateSubscriptionYaml).toHaveBeenCalledWith("secret-token");
+  });
+
+  it("handles preparing, failure retry, stale headers, and missing YAML", async () => {
+    const spyDelivery = vi.spyOn(yamlDelivery, "getSubscriptionYamlForDelivery");
+    const spyFailure = vi.spyOn(yamlDelivery, "getYamlGenerationFailure");
+
+    spyDelivery.mockResolvedValueOnce("pending");
+    spyFailure.mockResolvedValueOnce(null);
+    const preparing = await GET(new Request("https://local.test/config.yaml"), {
+      params: Promise.resolve({ id: "secret-token" }),
+    });
+    expect(preparing.status).toBe(503);
+    expect(preparing.headers.get("Retry-After")).toBe("3");
+
+    spyDelivery.mockResolvedValueOnce("pending");
+    spyFailure.mockResolvedValueOnce({ retryAfterSeconds: 45 });
+    const failed = await GET(new Request("https://local.test/config.yaml"), {
+      params: Promise.resolve({ id: "secret-token" }),
+    });
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get("Retry-After")).toBe("45");
+
+    spyDelivery.mockResolvedValueOnce({
+      yaml: "mixed-port: 7890\n",
+      name: "Stale",
+      subscriptionInfo: {},
+      cacheExpirySeconds: 3600,
+      autoUpdateIntervalSeconds: null,
+      isAdmin: true,
+      stale: true,
+    });
+    const stale = await GET(new Request("https://local.test/config.yaml"), {
+      params: Promise.resolve({ id: "secret-token" }),
+    });
+    expect(stale.status).toBe(200);
+    expect(stale.headers.get("X-SubBoost-Stale")).toBe("1");
+
+    spyDelivery.mockResolvedValueOnce(null);
+    const missing = await GET(new Request("https://local.test/config.yaml"), {
+      params: Promise.resolve({ id: "secret-token" }),
+    });
+    expect(missing.status).toBe(404);
+
+    spyDelivery.mockRestore();
+    spyFailure.mockRestore();
+    await expect(yamlDelivery.getYamlGenerationFailure("secret-token")).resolves.toBeNull();
   });
 
   it("returns 429 before touching subscription data", async () => {

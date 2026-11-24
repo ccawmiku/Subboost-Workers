@@ -6,7 +6,7 @@ import localPackage from "../../../../package.json";
 export const revalidate = 3600;
 
 const RELEASE_CACHE_SECONDS = 3600;
-const GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/ccawmiku/subboost-cf-personal/releases/latest";
+const DEFAULT_RELEASES_API_URL = "https://api.github.com/repos/SubBoost/subboost/releases/latest";
 
 const CACHE_HEADERS = {
   "Cache-Control": `public, max-age=${RELEASE_CACHE_SECONDS}, stale-while-revalidate=${RELEASE_CACHE_SECONDS}`,
@@ -45,6 +45,12 @@ function buildFallbackPayload(currentVersion: string): LatestReleasePayload {
   };
 }
 
+function getReleasesApiUrl(): string {
+  const override = readString(process.env.RELEASES_API_URL);
+  if (override && override.startsWith("https://")) return override;
+  return DEFAULT_RELEASES_API_URL;
+}
+
 export async function GET() {
   const { releaseVersion: currentVersion } = resolveAppVersionInfo({
     env: process.env,
@@ -55,7 +61,7 @@ export async function GET() {
   if (!currentStable) return response(buildFallbackPayload(currentVersion));
 
   try {
-    const releaseResponse = await fetch(GITHUB_LATEST_RELEASE_URL, {
+    const releaseResponse = await fetch(getReleasesApiUrl(), {
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "SubBoost local release check",
@@ -72,7 +78,7 @@ export async function GET() {
 
     const releaseUrl =
       readObjectString(releaseData, "html_url") ??
-      `https://github.com/ccawmiku/subboost-cf-private/releases/tag/${latestTag}`;
+      `https://github.com/SubBoost/subboost/releases/tag/${latestTag}`;
 
     return response({
       currentVersion,

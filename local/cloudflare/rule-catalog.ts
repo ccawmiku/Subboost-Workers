@@ -107,6 +107,7 @@ export async function processRuleCatalogRefresh(): Promise<void> {
   const valid = new Set((existing.results ?? []).filter((row) => Date.parse(row.updatedAt) >= staleBefore).map((row) => row.key.slice(5)));
   const missing = [...names].filter((name) => !valid.has(name));
   await save("expected-lists", [...names]);
+  await bindings.DB.prepare(`DELETE FROM "RuleCatalogCache" WHERE "key" = 'compose-claim'`).run();
   if (missing.length === 0) {
     await bindings.YAML_QUEUE.send({ kind: "rule-compose" });
     return;
@@ -135,7 +136,19 @@ export async function processRuleListBatch(message: unknown): Promise<void> {
   const expected = await load<string[]>("expected-lists") ?? [];
   const rows = await bindings.DB.prepare(`SELECT "key" FROM "RuleCatalogCache" WHERE "key" LIKE 'list:%'`).all<{ key: string }>();
   const present = new Set((rows.results ?? []).map((row) => row.key.slice(5)));
-  if (expected.every((name) => present.has(name))) await bindings.YAML_QUEUE.send({ kind: "rule-compose" });
+  if (!expected.every((name) => present.has(name))) return;
+
+  const nowIso = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - 5 * 60_000).toISOString();
+  const claimed = await bindings.DB.prepare(`
+    INSERT INTO "RuleCatalogCache" ("key", "value", "updatedAt") VALUES ('compose-claim', '{}', ?)
+    ON CONFLICT("key") DO UPDATE SET "updatedAt" = excluded."updatedAt"
+    WHERE "RuleCatalogCache"."updatedAt" < ?
+    RETURNING "key"
+  `).bind(nowIso, staleBefore).first<{ key: string }>();
+  if (claimed) {
+    await bindings.YAML_QUEUE.send({ kind: "rule-compose" });
+  }
 }
 
 export async function processRuleCompose(): Promise<void> {
