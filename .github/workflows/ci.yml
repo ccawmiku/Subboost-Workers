@@ -5,6 +5,7 @@ on:
   pull_request:
   push:
     branches:
+      - dev
       - cloudflare-free
 
 jobs:
@@ -20,4 +21,6 @@ jobs:
       - run: npm run lint
       - run: npm run test:coverage
       - run: npm run check:local-app
+      - run: npm --workspace @subboost/local run cf:typecheck
       - run: npm --workspace @subboost/local run build:vinext
+      - run: node local/scripts/verify-subscription-api.cjs

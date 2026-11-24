@@ -16,11 +16,8 @@ import { usageSnapshot } from "./usage";
 import { assertAccessCsrf, authenticateAccessRequest, extractAccessToken } from "./access-auth";
 import { authorizeHumanAccessRequest, runWithAccessRequest } from "./auth";
 import { logError, logInfo } from "./logger";
+import type { CloudflareEnv } from "./env";
 import { authenticateSubscriptionApiKey } from "../src/lib/subscription-api-keys";
-
-type QueueMessage = { body: unknown; ack(): void; retry(): void };
-type QueueBatch = { messages: QueueMessage[] };
-type ExecutionCtx = { waitUntil(promise: Promise<unknown>): void };
 
 const RETIRED_ROUTES = new Set([
   "/api/auth/login",
@@ -91,7 +88,7 @@ async function authorizeApiRequest(request: Request, pathname: string): Promise<
 }
 
 const worker = {
-  async fetch(request: Request, environment: unknown, context: unknown): Promise<Response> {
+  async fetch(request: Request, environment: CloudflareEnv, context: ExecutionContext): Promise<Response> {
     const pathname = new URL(request.url).pathname;
     try {
       const yamlPath = /^\/(?:api\/subscriptions|sub)\/([^/]+)\/config\.yaml$/.exec(pathname);
@@ -102,7 +99,7 @@ const worker = {
         } catch {
           return jsonResponse({ error: "Invalid subscription token encoding.", code: "BAD_REQUEST" }, 400);
         }
-        return await fastYaml(request, token, context as ExecutionCtx);
+        return await fastYaml(request, token, context);
       }
 
       if (RETIRED_ROUTES.has(pathname)) {
@@ -147,7 +144,7 @@ const worker = {
       return jsonResponse({ error: "Internal server error", code: "INTERNAL_ERROR" }, 500);
     }
   },
-  async queue(batch: QueueBatch): Promise<void> {
+  async queue(batch: MessageBatch): Promise<void> {
     for (const message of batch.messages) {
       const kind = message.body && typeof message.body === "object"
         ? String((message.body as { kind?: unknown }).kind ?? "yaml")
@@ -175,7 +172,7 @@ const worker = {
       }
     }
   },
-  async scheduled(): Promise<void> {
+  async scheduled(_controller?: ScheduledController, _environment?: CloudflareEnv, _context?: ExecutionContext): Promise<void> {
     try {
       const enqueuedSubscriptions = await enqueueDueAutoUpdates();
       await enqueueRuleCatalogRefresh();

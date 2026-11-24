@@ -1,13 +1,9 @@
-import { env } from "cloudflare:workers";
 import { buildSourceImportParseResult } from "@subboost/server-core/subscription";
 import { decryptJsonObject, encryptJson } from "../src/lib/crypto";
 import { apiError, json } from "../src/lib/http";
+import { getCloudflareEnv } from "./env";
 
 type SourceRequest = { url: string; userinfoUrl?: string; userinfoUserAgent?: string };
-type Statement = { bind(...values: unknown[]): Statement; first<T>(): Promise<T | null>; run(): Promise<unknown> };
-type Database = { prepare(sql: string): Statement };
-type Queue = { send(body: unknown): Promise<void> };
-const bindings = env as unknown as { DB: Database; YAML_QUEUE: Queue };
 
 type JobRow = {
   status: string;
@@ -17,6 +13,7 @@ type JobRow = {
 };
 
 export async function startSourceImport(ownerId: string, request: SourceRequest): Promise<Response> {
+  const bindings = getCloudflareEnv();
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await bindings.DB.prepare(`
@@ -34,7 +31,7 @@ export async function startSourceImport(ownerId: string, request: SourceRequest)
 
 export async function getSourceImportJob(ownerId: string, jobId: string): Promise<Response> {
   if (!jobId) return apiError("Source import job ID required.", "BAD_REQUEST", 400);
-  const job = await bindings.DB.prepare(`
+  const job = await getCloudflareEnv().DB.prepare(`
     SELECT "status", "encryptedRequest", "encryptedResult", "httpStatus"
     FROM "SourceImportJob" WHERE "id" = ? AND "ownerId" = ?
   `).bind(jobId, ownerId).first<JobRow>();
@@ -48,6 +45,7 @@ export async function processSourceImportMessage(message: unknown): Promise<void
   if (!message || typeof message !== "object") return;
   const jobId = (message as { jobId?: unknown }).jobId;
   if (typeof jobId !== "string") return;
+  const bindings = getCloudflareEnv();
   const job = await bindings.DB.prepare(`
     SELECT "status", "encryptedRequest" FROM "SourceImportJob" WHERE "id" = ?
   `).bind(jobId).first<JobRow>();

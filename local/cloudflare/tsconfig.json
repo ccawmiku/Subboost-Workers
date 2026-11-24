@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "paths": {
+      "@/*": ["../src/*"],
+      "@local/*": ["../src/*"],
+      "@subboost/core": ["../../packages/core/src/index.ts"],
+      "@subboost/core/*": ["../../packages/core/src/*"],
+      "@subboost/server-core": ["../../packages/server-core/src/index.ts"],
+      "@subboost/server-core/*": ["../../packages/server-core/src/*"],
+      "@subboost/ui": ["../../packages/ui/src/index.ts"],
+      "@subboost/ui/*": ["../../packages/ui/src/*"],
+      "@subboost/config/*": ["../../packages/config/*"]
+    }
+  },
+  "include": ["./worker-configuration.d.ts", "./**/*.ts"],
+  "exclude": ["./**/*.test.ts"]
+}

@@ -1,5 +1,4 @@
 import { isIP } from "node:net";
-import { env } from "cloudflare:workers";
 import { createSubscriptionImportErrorInfo, inferSubscriptionImportErrorCategory, sanitizePublicErrorText } from "@subboost/core/subscription/import-error";
 import {
   importSubscriptionFromUrl,
@@ -11,12 +10,12 @@ import {
 } from "@subboost/server-core/subscription";
 import { resolveHostnameByDoh } from "@subboost/server-core/subscription/doh-resolver";
 import { isPrivateOrReservedIp } from "@subboost/server-core/subscription/ssrf-ip";
+import { getCloudflareEnv } from "./env";
 
 const MAX_REDIRECTS = 3;
 
 async function allowUnsafeSources(): Promise<boolean> {
-  const db = (env as unknown as { DB: { prepare(sql: string): { first<T>(): Promise<T | null> } } }).DB;
-  const admin = await db.prepare(`SELECT "allowUnsafeSubscriptionSources" FROM "LocalAdmin" LIMIT 1`)
+  const admin = await getCloudflareEnv().DB.prepare(`SELECT "allowUnsafeSubscriptionSources" FROM "LocalAdmin" LIMIT 1`)
     .first<{ allowUnsafeSubscriptionSources: number }>();
   return Boolean(admin?.allowUnsafeSubscriptionSources);
 }
