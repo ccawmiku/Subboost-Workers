@@ -1,18 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { env } from "cloudflare:workers";
 import { headers } from "next/headers";
 import {
   assertAccessCsrf,
   authenticateAccessRequest,
   type AccessAuthResult,
 } from "./access-auth";
-
-type Statement = {
-  bind(...values: unknown[]): Statement;
-  first<T>(): Promise<T | null>;
-  run(): Promise<{ meta: { changes: number } }>;
-};
-const db = (env as unknown as { DB: { prepare(sql: string): Statement } }).DB;
+import { getCloudflareEnv } from "./env";
 
 export type CurrentAdmin = { id: string; username: string; email?: string };
 export type HumanAuthCheckResult =
@@ -33,6 +26,7 @@ export function runWithAccessRequest<T>(request: Request, fn: () => Promise<T>):
 
 /** Resolves the singleton administrator row or provisions it idempotently on first Access sign-in. */
 export async function resolveSingleAdmin(email: string): Promise<CurrentAdmin> {
+  const db = getCloudflareEnv().DB;
   const existing = await db.prepare(`SELECT "id", "username" FROM "LocalAdmin" ORDER BY "createdAt" ASC LIMIT 1`)
     .first<{ id: string; username: string }>();
   if (existing) {

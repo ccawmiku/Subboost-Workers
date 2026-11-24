@@ -13,3 +13,4 @@ cloudflare-secrets.log
 backups/
 wrangler.production.jsonc
 wrangler.staging.jsonc
+cloudflare/worker-configuration.d.ts

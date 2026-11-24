@@ -1,17 +1,9 @@
-import { env } from "cloudflare:workers";
 import type { PrismaClient } from "../src/generated/prisma";
+import { getCloudflareEnv } from "./env";
 
 type Row = Record<string, unknown>;
-type D1Statement = {
-  bind(...values: unknown[]): D1Statement;
-  first<T = Row>(): Promise<T | null>;
-  all<T = Row>(): Promise<{ results: T[] }>;
-  run(): Promise<{ meta: { changes: number } }>;
-};
-type D1Database = { prepare(sql: string): D1Statement };
 type ModelName = "LocalAdmin" | "LocalTemplate" | "Subscription" | "SubscriptionAutoUpdateState" | "JobLeaseLock" | "RevokedSession" | "SubscriptionApiKey";
 
-const db = (env as unknown as { DB: D1Database }).DB;
 const dates = new Set([
   "createdAt", "updatedAt", "lastLoginAt", "cacheExpiresAt", "lastAccessedAt", "lastUpdatedAt",
   "lastFailedAt", "lastAttemptedAt", "lastNodeQuotaExceededAt", "disabledAt", "expiresAt", "lastUsedAt", "revokedAt",
@@ -94,7 +86,7 @@ function model(table: ModelName) {
       const order = args.orderBy ? Object.entries(args.orderBy)[0] : undefined;
       const orderSql = order ? ` ORDER BY ${identifier(order[0])} ${order[1] === "desc" ? "DESC" : "ASC"}` : "";
       const takeSql = args.take === undefined ? "" : ` LIMIT ${Math.max(0, Math.floor(args.take))}`;
-      const rows = await db.prepare(`SELECT * FROM ${name}${filter.sql}${orderSql}${takeSql}`).bind(...filter.values).all<Row>();
+      const rows = await getCloudflareEnv().DB.prepare(`SELECT * FROM ${name}${filter.sql}${orderSql}${takeSql}`).bind(...filter.values).all<Row>();
       const decodedRows = rows.results.map((value) => decode(value) as Row);
       if (args.include?.autoUpdateState && decodedRows.length > 0) {
         const states = await model("SubscriptionAutoUpdateState").findMany({
@@ -109,7 +101,7 @@ function model(table: ModelName) {
           where: { id: { in: Array.from(new Set(decodedRows.map((row) => row.ownerId))) } },
         });
         const byId = new Map(owners.map((owner) => [owner.id, owner]));
-        for (const row of decodedRows) row.owner = selected(byId.get(row.ownerId) ?? null, ownerRequest.select);
+        for (const row of decodedRows) row.owner = selected(byId.get(row.ownerId) ?? null, ownerRequest.select as Row | undefined);
       }
       return decodedRows.map((row) => selected(row, args.select) as Row);
     },
@@ -121,7 +113,7 @@ function model(table: ModelName) {
     },
     async count(args: { where?: Row } = {}): Promise<number> {
       const filter = whereClause(args.where);
-      const row = await db.prepare(`SELECT COUNT(*) AS count FROM ${name}${filter.sql}`).bind(...filter.values).first<{ count: number }>();
+      const row = await getCloudflareEnv().DB.prepare(`SELECT COUNT(*) AS count FROM ${name}${filter.sql}`).bind(...filter.values).first<{ count: number }>();
       return Number(row?.count ?? 0);
     },
     async create(args: { data: Row; select?: Row; include?: Row }): Promise<Row> {
@@ -131,7 +123,7 @@ function model(table: ModelName) {
       if (!("createdAt" in data) && table !== "JobLeaseLock") data.createdAt = now;
       if (!("updatedAt" in data) && table !== "RevokedSession") data.updatedAt = now;
       const fields = Object.keys(data);
-      await db.prepare(`INSERT INTO ${name} (${fields.map(identifier).join(", ")}) VALUES (${fields.map(() => "?").join(", ")})`)
+      await getCloudflareEnv().DB.prepare(`INSERT INTO ${name} (${fields.map(identifier).join(", ")}) VALUES (${fields.map(() => "?").join(", ")})`)
         .bind(...fields.map((field) => encode(data[field]))).run();
       const result = await this.findUnique({ where: { [keys[table]]: data[keys[table]] }, select: args.select, include: args.include });
       if (!result) throw new Error("Created row not found");
@@ -142,7 +134,7 @@ function model(table: ModelName) {
       if (table !== "RevokedSession" && table !== "JobLeaseLock" && !("updatedAt" in data)) data.updatedAt = new Date();
       const fields = Object.keys(data);
       const filter = whereClause(args.where);
-      const result = await db.prepare(`UPDATE ${name} SET ${fields.map((field) => `${identifier(field)} = ?`).join(", ")}${filter.sql}`)
+      const result = await getCloudflareEnv().DB.prepare(`UPDATE ${name} SET ${fields.map((field) => `${identifier(field)} = ?`).join(", ")}${filter.sql}`)
         .bind(...fields.map((field) => encode(data[field])), ...filter.values).run();
       return { count: result.meta.changes };
     },
@@ -155,7 +147,7 @@ function model(table: ModelName) {
     },
     async deleteMany(args: { where: Row }): Promise<{ count: number }> {
       const filter = whereClause(args.where);
-      const result = await db.prepare(`DELETE FROM ${name}${filter.sql}`).bind(...filter.values).run();
+      const result = await getCloudflareEnv().DB.prepare(`DELETE FROM ${name}${filter.sql}`).bind(...filter.values).run();
       return { count: result.meta.changes };
     },
     async delete(args: { where: Row }): Promise<Row> {
@@ -178,7 +170,7 @@ function model(table: ModelName) {
       const onConflict = updateFields.length
         ? `DO UPDATE SET ${updateFields.map((field) => `${identifier(field)} = ?`).join(", ")}`
         : "DO NOTHING";
-      await db.prepare(`INSERT INTO ${name} (${fields.map(identifier).join(", ")}) VALUES (${fields.map(() => "?").join(", ")}) ON CONFLICT(${identifier(key)}) ${onConflict}`)
+      await getCloudflareEnv().DB.prepare(`INSERT INTO ${name} (${fields.map(identifier).join(", ")}) VALUES (${fields.map(() => "?").join(", ")}) ON CONFLICT(${identifier(key)}) ${onConflict}`)
         .bind(...fields.map((field) => encode(create[field])), ...updateFields.map((field) => encode(update[field]))).run();
       const result = await this.findUnique({ where: args.where });
       if (!result) throw new Error("Upserted row not found");
@@ -187,7 +179,7 @@ function model(table: ModelName) {
   };
 }
 
-const implementation = {
+const coreImplementation = {
   localAdmin: model("LocalAdmin"),
   localTemplate: model("LocalTemplate"),
   subscription: model("Subscription"),
@@ -197,13 +189,17 @@ const implementation = {
   subscriptionApiKey: model("SubscriptionApiKey"),
   async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<Row[]> {
     const sql = strings.reduce((result, part, index) => result + part + (index < values.length ? "?" : ""), "");
-    return (await db.prepare(sql).bind(...values.map(encode)).all<Row>()).results.map((row) => decode(row) as Row);
+    return (await getCloudflareEnv().DB.prepare(sql).bind(...values.map(encode)).all<Row>()).results.map((row) => decode(row) as Row);
   },
   async $executeRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<number> {
     const sql = strings.reduce((result, part, index) => result + part + (index < values.length ? "?" : ""), "");
-    return (await db.prepare(sql).bind(...values.map(encode)).run()).meta.changes;
+    return (await getCloudflareEnv().DB.prepare(sql).bind(...values.map(encode)).run()).meta.changes;
   },
-  async $transaction<T>(callback: (tx: typeof implementation) => Promise<T>): Promise<T> {
+};
+
+const implementation = {
+  ...coreImplementation,
+  async $transaction<T>(callback: (tx: typeof coreImplementation) => Promise<T>): Promise<T> {
     void callback;
     throw new Error("Interactive transactions are not supported by D1; use an atomic batch");
   },

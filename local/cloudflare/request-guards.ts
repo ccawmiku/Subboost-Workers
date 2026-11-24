@@ -1,11 +1,8 @@
-import { env } from "cloudflare:workers";
+import { getCloudflareEnv } from "./env";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_SOURCES = 10;
 const MAX_SUBSCRIPTIONS = 20;
-
-type Statement = { first<T>(): Promise<T | null> };
-const db = (env as unknown as { DB: { prepare(sql: string): Statement } }).DB;
 
 function rejected(message: string, status = 413): Response {
   return new Response(JSON.stringify({ error: message, code: status === 413 ? "PAYLOAD_TOO_LARGE" : "VALIDATION_ERROR" }), {
@@ -55,7 +52,7 @@ export async function guardSubscriptionMutation(request: Request): Promise<Respo
     return rejected(`A subscription can have at most ${MAX_SOURCES} source URLs.`, 400);
   }
   if (request.method === "POST" && path === "/api/subscriptions") {
-    const row = await db.prepare(`SELECT COUNT(*) AS count FROM "Subscription"`).first<{ count: number }>();
+    const row = await getCloudflareEnv().DB.prepare(`SELECT COUNT(*) AS count FROM "Subscription"`).first<{ count: number }>();
     if ((row?.count ?? 0) >= MAX_SUBSCRIPTIONS) {
       return rejected(`This personal instance can have at most ${MAX_SUBSCRIPTIONS} subscriptions.`, 400);
     }

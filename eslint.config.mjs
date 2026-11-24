@@ -55,6 +55,7 @@ export default defineConfig([
     "local/dist/**",
     "local/.vinext/**",
     "local/.wrangler/**",
+    "local/cloudflare/worker-configuration.d.ts",
     "local/next-env.d.ts",
     "local/src/generated/**",
     "node_modules/**",

@@ -1,8 +1,5 @@
-import { env } from "cloudflare:workers";
 import { authorizeHumanAccessRequest } from "./auth";
-
-type Statement = { first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }> };
-const db = (env as unknown as { DB: { prepare(sql: string): Statement } }).DB;
+import { getCloudflareEnv } from "./env";
 
 export async function usageSnapshot(request: Request): Promise<Response> {
   const auth = await authorizeHumanAccessRequest(request);
@@ -12,6 +9,7 @@ export async function usageSnapshot(request: Request): Promise<Response> {
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
     });
   }
+  const db = getCloudflareEnv().DB;
   const [subscriptions, yaml, failures, imports, rules] = await Promise.all([
     db.prepare(`SELECT COUNT(*) AS count FROM "Subscription"`).first<{ count: number }>(),
     db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN "status" = 'ready' THEN 1 ELSE 0 END) AS ready, SUM(CASE WHEN "status" = 'error' THEN 1 ELSE 0 END) AS errors FROM "SubscriptionYamlCache"`).first<{ total: number; ready: number | null; errors: number | null }>(),
