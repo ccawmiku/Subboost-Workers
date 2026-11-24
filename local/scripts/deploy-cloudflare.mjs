@@ -3,6 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkCloudflareLive } from "./check-cloudflare-live.mjs";
+import { readJsoncFile } from "./read-jsonc.mjs";
 
 const localDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const target = process.argv[2];
@@ -23,7 +24,7 @@ function run(command, args) {
 }
 
 if (!existsSync(sourcePath)) throw new Error(`Missing ${sourcePath}. Copy wrangler.example.jsonc and set your own Worker, D1, and Queue names.`);
-const source = JSON.parse(readFileSync(sourcePath, "utf8"));
+const source = readJsoncFile(sourcePath);
 const database = source.d1_databases?.[0];
 const queue = source.queues?.producers?.[0]?.queue;
 if (!source.name || !database?.database_name || !database.database_id || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(database.database_id) || !queue || source.queues?.consumers?.[0]?.queue !== queue) {
