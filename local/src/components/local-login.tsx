@@ -14,8 +14,7 @@ import { hasAuthConfigHandoff } from "@subboost/ui/store/config-store/auth-hando
 type AuthState = {
   setupRequired: boolean;
   authenticated: boolean;
-  singleAdminLogin?: boolean;
-  totpEnabled?: boolean;
+  cloudflareAccess?: boolean;
 };
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -81,7 +80,7 @@ export function LocalLogin() {
           "Content-Type": "application/json",
           ...(setupRequired ? { "X-SubBoost-Setup-Token": setupToken } : {}),
         },
-        body: JSON.stringify({ username, password, passwordConfirm, ...(!setupRequired && auth?.singleAdminLogin ? { totpCode: passwordConfirm } : {}) }),
+        body: JSON.stringify({ username, password, passwordConfirm }),
       });
       const data = await readJson<{ error?: string }>(response);
       if (!response.ok) throw new Error(data.error || "登录失败");
@@ -104,73 +103,77 @@ export function LocalLogin() {
             <Image src="/logo.png" alt="SubBoost" width={64} height={64} className="rounded-2xl shadow-lg shadow-blue-500/25" />
           </Link>
           <h1 className="text-2xl font-bold mt-4 text-fg">欢迎使用 SubBoost</h1>
-          <p className="text-fg-50 mt-2">{setupRequired ? "初始化本地管理员账号" : "登录以使用订阅管理功能"}</p>
+          <p className="text-fg-50 mt-2">
+            {auth?.cloudflareAccess ? "已由 Cloudflare Access 管理登录" : setupRequired ? "初始化本地管理员账号" : "登录以使用订阅管理功能"}
+          </p>
         </div>
 
         <div className="personal-login-card bg-ink/5 backdrop-blur-sm border border-ink/10 rounded-2xl p-6 space-y-4">
           {auth ? (
-            <form onSubmit={handleSubmit} className="space-y-3">
-              {(!auth.singleAdminLogin || setupRequired) && <FormField label="管理员账号">
-                <Input
-                autoComplete="username"
-                placeholder="管理员账号"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="h-12"
-                />
-              </FormField>}
-              <PasswordField
-                label="密码"
-                autoComplete={setupRequired ? "new-password" : "current-password"}
-                description={setupRequired ? `至少 ${LOCAL_ADMIN_PASSWORD_MIN_LENGTH} 个字符` : undefined}
-                placeholder="密码"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="h-12"
-              />
-              {setupRequired && !setupToken ? (
-                <p className="text-amber-300/80 text-xs">
-                  请从安装器输出的初始化链接进入本页面。
-                </p>
-              ) : null}
-              {setupRequired ? (
-                <PasswordField
-                  label="确认密码"
-                  autoComplete="new-password"
-                  placeholder="确认密码"
-                  value={passwordConfirm}
-                  onChange={(e) => setPasswordConfirm(e.target.value)}
-                  className="h-12"
-                />
-              ) : null}
-              {!setupRequired && auth.singleAdminLogin && auth.totpEnabled ? (
-                <FormField label="动态验证码或恢复码">
+            auth.cloudflareAccess ? (
+              <div className="space-y-4 text-center">
+                <p className="text-sm text-fg-60">本实例已启用 Cloudflare Access 认证保护，不再使用本地密码或动态验证码登录。</p>
+                {error ? (
+                  <p className="text-red-400 text-sm" aria-live="polite">
+                    {error}
+                  </p>
+                ) : null}
+                <Button asChild className="h-12 w-full">
+                  <a href="/">前往 Cloudflare Access 验证</a>
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-3">
+                <FormField label="管理员账号">
                   <Input
-                    autoComplete="one-time-code"
-                    maxLength={16}
-                    placeholder="6 位动态码或恢复码"
-                    value={passwordConfirm}
-                    onChange={(event) => setPasswordConfirm(event.target.value.replace(/[^A-Za-z0-9-]/g, "").slice(0, 16))}
+                    autoComplete="username"
+                    placeholder="管理员账号"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
                     className="h-12"
                   />
                 </FormField>
-              ) : null}
+                <PasswordField
+                  label="密码"
+                  autoComplete={setupRequired ? "new-password" : "current-password"}
+                  description={setupRequired ? `至少 ${LOCAL_ADMIN_PASSWORD_MIN_LENGTH} 个字符` : undefined}
+                  placeholder="密码"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-12"
+                />
+                {setupRequired && !setupToken ? (
+                  <p className="text-amber-300/80 text-xs">
+                    请从安装器输出的初始化链接进入本页面。
+                  </p>
+                ) : null}
+                {setupRequired ? (
+                  <PasswordField
+                    label="确认密码"
+                    autoComplete="new-password"
+                    placeholder="确认密码"
+                    value={passwordConfirm}
+                    onChange={(e) => setPasswordConfirm(e.target.value)}
+                    className="h-12"
+                  />
+                ) : null}
 
-              {error ? (
-                <p className="text-red-400 text-sm" aria-live="polite">
-                  {error}
-                </p>
-              ) : null}
+                {error ? (
+                  <p className="text-red-400 text-sm" aria-live="polite">
+                    {error}
+                  </p>
+                ) : null}
 
-              <Button
-                type="submit"
-                disabled={loading || ((!auth.singleAdminLogin || setupRequired) && !username) || !password || (setupRequired && !passwordConfirm) || (!setupRequired && auth.singleAdminLogin && auth.totpEnabled && passwordConfirm.length !== 6 && passwordConfirm.replace(/-/g, "").length !== 12)}
-                className="h-12 w-full"
-              >
-                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                {setupRequired ? "创建管理员" : "登录"}
-              </Button>
-            </form>
+                <Button
+                  type="submit"
+                  disabled={loading || !username || !password || (setupRequired && !passwordConfirm)}
+                  className="h-12 w-full"
+                >
+                  {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {setupRequired ? "创建管理员" : "登录"}
+                </Button>
+              </form>
+            )
           ) : (
             <div className="h-36 animate-pulse rounded-xl bg-ink/5" />
           )}

@@ -15,14 +15,11 @@ if (url.protocol !== "https:" || url.username || url.password || url.search || u
 const origin = url.origin;
 const secret = () => randomBytes(48).toString("base64url");
 const values = {
-  JWT_SECRET: secret(),
-  AUTH_PEPPER: secret(),
   ENCRYPTION_KEY: secret(),
-  LOCAL_SETUP_TOKEN: secret(),
   APP_URL: origin,
 };
 const destination = path.join(localDir, `.${target}-secrets`);
 writeFileSync(destination, JSON.stringify(values, null, 2), { flag: "wx", mode: 0o600 });
 try { chmodSync(destination, 0o600); } catch { /* Windows permissions are controlled by ACLs. */ }
 console.log(`Created ${destination}. Back it up privately; never commit or share it.`);
-console.log(`One-time admin setup URL: ${origin}/login#setup-token=${values.LOCAL_SETUP_TOKEN}`);
+console.log(`Set CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD, CF_ACCESS_ALLOWED_EMAILS, and APP_URL in wrangler.${target}.jsonc before deploying.`);

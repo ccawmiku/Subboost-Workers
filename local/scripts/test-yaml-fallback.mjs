@@ -10,19 +10,24 @@ if (!base) throw new Error("Set SUBBOOST_PUBLIC_URL to the staging site URL.");
 const config = JSON.parse(readFileSync(path.join(localDir, "wrangler.staging.jsonc"), "utf8"));
 const queueName = config.queues?.producers?.[0]?.queue;
 if (!queueName) throw new Error("Missing staging Queue name.");
-const password = readFileSync(path.join(localDir, ".staging-admin"), "utf8").trim();
+const apiKey = process.env.SUBBOOST_API_KEY?.trim() || "";
+if (!apiKey) throw new Error("Set SUBBOOST_API_KEY (write permission) to run staging stale fallback checks.");
+
+const accessHeaders = process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET
+  ? {
+      "CF-Access-Client-Id": process.env.CF_ACCESS_CLIENT_ID,
+      "CF-Access-Client-Secret": process.env.CF_ACCESS_CLIENT_SECRET,
+    }
+  : {};
+const authHeaders = { ...accessHeaders, Authorization: `Bearer ${apiKey}` };
 
 function queue(action) {
   const result = spawnSync(process.execPath, [wrangler, "queues", action, queueName], { cwd: localDir, stdio: "pipe", encoding: "utf8" });
   if (result.status !== 0) throw new Error(`Queue ${action} failed: ${(result.stderr || result.stdout).slice(-300)}`);
 }
 
-const login = await fetch(`${base}/api/auth/login`, {
-  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }),
-});
-if (!login.ok) throw new Error("Staging login failed");
-const cookie = login.headers.get("set-cookie")?.split(";")[0] || "";
-const list = await fetch(`${base}/api/subscriptions`, { headers: { Cookie: cookie } });
+const list = await fetch(`${base}/api/subscriptions`, { headers: authHeaders });
+if (!list.ok) throw new Error(`Staging subscription list failed: ${list.status}`);
 const subscriptions = (await list.json()).subscriptions;
 let selected;
 for (const subscription of subscriptions) {
@@ -30,13 +35,21 @@ for (const subscription of subscriptions) {
   if (yaml.status === 200) { selected = subscription; break; }
 }
 if (!selected) throw new Error("No ready staging subscription");
-const patch = async (name) => fetch(`${base}/api/subscriptions/${encodeURIComponent(selected.id)}`, {
-  method: "PUT", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify({ name }),
+
+const getDetail = async () => fetch(`${base}/api/subscriptions/${encodeURIComponent(selected.id)}`, { headers: authHeaders });
+const patch = async (name, etag) => fetch(`${base}/api/subscriptions/${encodeURIComponent(selected.id)}`, {
+  method: "PUT",
+  headers: { "Content-Type": "application/json", ...authHeaders, "If-Match": etag },
+  body: JSON.stringify({ name }),
 });
+
 let changed = false;
 queue("pause-delivery");
 try {
-  const updated = await patch(`${selected.name} [cache test]`);
+  const detail = await getDetail();
+  if (!detail.ok) throw new Error(`Detail fetch failed: ${detail.status}`);
+  const etag = detail.headers.get("etag") || "";
+  const updated = await patch(`${selected.name} [cache test]`, etag);
   if (!updated.ok) throw new Error(`Staging update failed: ${updated.status}`);
   changed = true;
   const yaml = await fetch(`${base}/api/subscriptions/${encodeURIComponent(selected.token)}/config.yaml`);
@@ -47,7 +60,8 @@ try {
 } finally {
   try {
     if (changed) {
-      const restored = await patch(selected.name);
+      const latest = await getDetail();
+      const restored = await patch(selected.name, latest.headers.get("etag") || "");
       if (!restored.ok) throw new Error(`Could not restore subscription name: ${restored.status}`);
     }
   } finally {

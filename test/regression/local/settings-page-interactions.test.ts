@@ -80,6 +80,7 @@ vi.mock("@subboost/ui/store/user-store", () => ({
 }));
 
 vi.mock("@local/components/api-key-settings", () => ({ ApiKeySettings: () => null }));
+vi.mock("@local/components/cloudflare-access-card", () => ({ CloudflareAccessCard: () => null }));
 
 import SettingsPage from "../../../local/app/dashboard/settings/page";
 
@@ -273,5 +274,45 @@ describe("local source-import settings interactions", () => {
     expect(view.setters[0]).toHaveBeenLastCalledWith(true);
     expect(view.setters[3]).toHaveBeenCalledWith("保存失败，请重试");
     expect(view.setters[2]).toHaveBeenLastCalledWith(false);
+  });
+
+  it("redirects logout to Cloudflare Access logoutUrl when enabled", async () => {
+    harness.userState.user = {
+      username: "admin",
+      subscriptionCount: 1,
+      quota: { maxSubscriptions: 9 },
+    };
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/auth/me") {
+        return response({ cloudflareAccess: true, logoutUrl: "/cdn-cgi/access/logout", user: { email: "owner@example.test" } });
+      }
+      if (url === "/api/usage") {
+        return response({
+          subscriptions: 1,
+          subscriptionLimit: 20,
+          yamlReady: 1,
+          yamlErrors: 1,
+          yamlFailures: [{ name: "SubA", lastError: "Timeout", nextRetryAt: "2026-11-24T12:00:00Z" }],
+          pendingImports: 0,
+          ruleCacheEntries: 5,
+        });
+      }
+      return response({ allowUnsafeSubscriptionSources: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = renderSettings({
+      5: { cloudflareAccess: true, logoutUrl: "/cdn-cgi/access/logout", email: "owner@example.test" },
+    });
+    await flushPromises();
+    expect(view.setters[5]).toHaveBeenCalledWith({
+      cloudflareAccess: true,
+      logoutUrl: "/cdn-cgi/access/logout",
+      email: "owner@example.test",
+    });
+
+    view.buttons.find((button) => button.variant === "destructive")?.onClick();
+    await flushPromises();
+    expect(window.location.href).toBe("/cdn-cgi/access/logout");
   });
 });

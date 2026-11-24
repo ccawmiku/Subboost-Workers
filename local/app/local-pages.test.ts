@@ -80,6 +80,7 @@ vi.mock("@local/components/local-login", () => ({
 }));
 
 vi.mock("@local/components/api-key-settings", () => ({ ApiKeySettings: () => React.createElement("div", null, "API Key settings") }));
+vi.mock("@local/components/cloudflare-access-card", () => ({ CloudflareAccessCard: () => React.createElement("div", null, "Access card") }));
 
 import DashboardPage from "./dashboard/page";
 import LoginPage from "./login/page";

@@ -28,14 +28,20 @@ const queue = source.queues?.producers?.[0]?.queue;
 if (!source.name || !database?.database_name || !database.database_id || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(database.database_id) || !queue || source.queues?.consumers?.[0]?.queue !== queue) {
   throw new Error("Set a real Worker name, D1 name and ID, and matching Queue producer/consumer names in the private Wrangler config.");
 }
+const teamDomain = source.vars?.CF_ACCESS_TEAM_DOMAIN;
+const accessAud = source.vars?.CF_ACCESS_AUD;
+if (typeof teamDomain !== "string" || !teamDomain.startsWith("https://") || typeof accessAud !== "string" || !accessAud.trim() || accessAud.includes("REPLACE_WITH")) {
+  throw new Error("Configure CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD in the private Wrangler vars before deploying.");
+}
 if (initial) {
   if (!existsSync(secretsPath)) throw new Error(`Missing ${secretsPath}. Run create-cloudflare-secrets.mjs first.`);
   const secrets = JSON.parse(readFileSync(secretsPath, "utf8"));
-  for (const name of ["JWT_SECRET", "AUTH_PEPPER", "ENCRYPTION_KEY", "LOCAL_SETUP_TOKEN"]) {
-    if (typeof secrets[name] !== "string" || secrets[name].length < 32) throw new Error(`Missing or weak ${name} in the private secrets file.`);
+  if (typeof secrets.ENCRYPTION_KEY !== "string" || secrets.ENCRYPTION_KEY.length < 32) {
+    throw new Error("Missing or weak ENCRYPTION_KEY in the private secrets file.");
   }
-  if (typeof secrets.APP_URL !== "string" || !secrets.APP_URL.startsWith("https://")) {
-    throw new Error("APP_URL must be an HTTPS origin in the private secrets file.");
+  const appUrl = source.vars?.APP_URL ?? secrets.APP_URL;
+  if (typeof appUrl !== "string" || !appUrl.startsWith("https://")) {
+    throw new Error("APP_URL must be an HTTPS origin in Wrangler vars or the private secrets file.");
   }
   const check = spawnSync(process.execPath, [wranglerPath, "d1", "execute", database.database_name, "--remote", "--config", sourcePath,
     "--command", "SELECT name FROM sqlite_master WHERE name IN ('LocalAdmin', 'd1_migrations')", "--json"],
@@ -65,7 +71,7 @@ generated.compatibility_date = source.compatibility_date;
 generated.compatibility_flags = source.compatibility_flags;
 generated.triggers = source.triggers;
 generated.queues = source.queues;
-generated.d1_databases = source.d1_databases.map((database) => ({ ...database, migrations_dir: "../../cloudflare/migrations" }));
+generated.d1_databases = source.d1_databases.map((dbConfig) => ({ ...dbConfig, migrations_dir: "../../cloudflare/migrations" }));
 for (const field of ["account_id", "routes", "workers_dev", "preview_urls", "vars", "keep_vars", "observability", "limits", "placement"]) {
   if (source[field] !== undefined) generated[field] = source[field];
 }
@@ -74,7 +80,7 @@ run(process.execPath, [wranglerPath, "d1", "migrations", "apply", source.d1_data
 run(process.execPath, [wranglerPath, "deploy", "--config", generatedPath,
   ...(initial ? ["--secrets-file", secretsPath] : []),
   ...(process.env.SUBBOOST_DEPLOY_MESSAGE ? ["--message", process.env.SUBBOOST_DEPLOY_MESSAGE] : [])]);
-let url = process.env.SUBBOOST_PUBLIC_URL;
+let url = process.env.SUBBOOST_PUBLIC_URL || source.vars?.APP_URL;
 if (!url && existsSync(secretsPath)) {
   try { url = JSON.parse(readFileSync(secretsPath, "utf8")).APP_URL; } catch { /* Older local secret formats need an explicit URL. */ }
 }
