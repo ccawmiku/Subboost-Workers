@@ -70,7 +70,7 @@
     "postcss": "8.5.33",
     "prisma": "^7.10.1",
     "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.0.5"
   },

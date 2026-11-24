@@ -75,7 +75,7 @@
     "eslint-config-next": "^16.4.6",
     "postcss": "8.5.33",
     "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "wrangler": "^4.151.0"
   }
