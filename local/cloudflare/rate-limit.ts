@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto";
-import { env } from "cloudflare:workers";
 import { apiError } from "../src/lib/http";
-
-type Statement = { bind(...values: unknown[]): Statement; first<T>(): Promise<T | null>; run(): Promise<unknown> };
-type D1Database = { prepare(sql: string): Statement };
-const db = (env as unknown as { DB: D1Database }).DB;
+import { getCloudflareEnv } from "./env";
 
 export type LocalRateLimitResult = { allowed: boolean; retryAfterSeconds: number };
 
@@ -16,7 +12,7 @@ export async function consumeLocalRateLimit(scope: string, key: string, options:
   const now = options.now ?? Date.now();
   const limit = Math.max(1, Math.floor(options.limit));
   const windowMs = Math.max(1000, Math.floor(options.windowMs));
-  const result = await db.prepare(`
+  const result = await getCloudflareEnv().DB.prepare(`
     INSERT INTO "RateLimitBucket" ("key", "count", "resetAt") VALUES (?, 1, ?)
     ON CONFLICT("key") DO UPDATE SET
       "count" = CASE WHEN "resetAt" <= ? THEN 1 ELSE "count" + 1 END,
@@ -35,7 +31,7 @@ export function getTrustedClientRateLimitKey(request: Request): string | null {
 }
 
 export async function resetLocalRateLimit(scope: string, key: string): Promise<void> {
-  await db.prepare(`DELETE FROM "RateLimitBucket" WHERE "key" = ?`).bind(`${scope}:${key}`).run();
+  await getCloudflareEnv().DB.prepare(`DELETE FROM "RateLimitBucket" WHERE "key" = ?`).bind(`${scope}:${key}`).run();
 }
 
 export function localRateLimitResponse(message: string, retryAfterSeconds: number): Response {

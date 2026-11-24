@@ -6,8 +6,6 @@ import {
 } from "./yaml-delivery";
 import { getTrustedClientRateLimitKey, hashLocalRateLimitKey, localRateLimitResponse } from "./rate-limit";
 
-type ExecutionCtx = { waitUntil(promise: Promise<unknown>): void };
-
 const MAX_ISOLATE_BUCKETS = 2000;
 const isolateRateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -43,7 +41,7 @@ function failure(message: string, code: string, status: number): Response {
   });
 }
 
-export async function fastYaml(request: Request, token: string, ctx?: ExecutionCtx): Promise<Response> {
+export async function fastYaml(request: Request, token: string, ctx?: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
   const clientKey = getTrustedClientRateLimitKey(request);
   if (clientKey) {
     const limit = checkIsolateRateLimit("subscription-yaml-client", clientKey, 600, 60_000);
