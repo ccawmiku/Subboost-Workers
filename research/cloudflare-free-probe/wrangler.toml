@@ -1,3 +1,0 @@
-name = "subboost-free-probe"
-main = "worker.ts"
-compatibility_date = "2026-09-25"
