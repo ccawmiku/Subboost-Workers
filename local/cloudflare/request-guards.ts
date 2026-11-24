@@ -29,22 +29,36 @@ export async function guardSubscriptionMutation(request: Request): Promise<Respo
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_BODY_BYTES) { await reader.cancel(); return rejected("Configuration exceeds the 1 MiB personal plan limit."); }
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return rejected("Configuration exceeds the 1 MiB personal plan limit.");
+      }
       chunks.push(value);
     }
-  } finally { reader.releaseLock(); }
+  } finally {
+    reader.releaseLock();
+  }
   if (!path.startsWith("/api/subscriptions")) return null;
   let body: Record<string, unknown>;
   try {
     const bytes = new Uint8Array(size);
     let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
     body = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
-  } catch { return null; }
-  if (Array.isArray(body.urls) && body.urls.length > MAX_SOURCES) return rejected(`A subscription can have at most ${MAX_SOURCES} source URLs.`, 400);
+  } catch {
+    return null;
+  }
+  if (Array.isArray(body.urls) && body.urls.length > MAX_SOURCES) {
+    return rejected(`A subscription can have at most ${MAX_SOURCES} source URLs.`, 400);
+  }
   if (request.method === "POST" && path === "/api/subscriptions") {
     const row = await db.prepare(`SELECT COUNT(*) AS count FROM "Subscription"`).first<{ count: number }>();
-    if ((row?.count ?? 0) >= MAX_SUBSCRIPTIONS) return rejected(`This personal instance can have at most ${MAX_SUBSCRIPTIONS} subscriptions.`, 400);
+    if ((row?.count ?? 0) >= MAX_SUBSCRIPTIONS) {
+      return rejected(`This personal instance can have at most ${MAX_SUBSCRIPTIONS} subscriptions.`, 400);
+    }
   }
   return null;
 }

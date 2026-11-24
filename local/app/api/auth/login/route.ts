@@ -1,7 +1,7 @@
+import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { apiError, getStringField, jsonBodyError } from "@local/lib/http";
 import { prisma } from "@local/lib/prisma";
-import { authenticateLogin, invalidLoginMessage, singleAdminLogin } from "@local/lib/login-credentials";
 import { sessionCookieOptions, signSession, SESSION_COOKIE } from "@local/lib/session";
 import { enterUnknownLoginQueue } from "@local/lib/login-queue";
 import { readLoginBody } from "@local/lib/login-body";
@@ -18,7 +18,7 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export async function POST(request: Request) {
   const clientKey = getTrustedClientRateLimitKey(request);
   if (clientKey) {
-    const clientLimit = await consumeLocalRateLimit("auth-login-client", clientKey, {
+    const clientLimit = consumeLocalRateLimit("auth-login-client", clientKey, {
       limit: 30,
       windowMs: LOGIN_WINDOW_MS,
     });
@@ -37,11 +37,10 @@ export async function POST(request: Request) {
 
   const username = getStringField(body, "username");
   const password = getStringField(body, "password");
-  const totpCode = getStringField(body, "totpCode");
-  if ((!singleAdminLogin && !username) || !password) return apiError(invalidLoginMessage, "UNAUTHORIZED", 401);
-  const usernameLimitKey = clientKey ? hashLocalRateLimitKey(`${clientKey}:${singleAdminLogin ? "single-admin" : username.toLowerCase()}`) : null;
+  if (!username || !password) return apiError("Invalid username or password.", "UNAUTHORIZED", 401);
+  const usernameLimitKey = clientKey ? hashLocalRateLimitKey(`${clientKey}:${username.toLowerCase()}`) : null;
   if (usernameLimitKey) {
-    const usernameLimit = await consumeLocalRateLimit("auth-login-client-username", usernameLimitKey, {
+    const usernameLimit = consumeLocalRateLimit("auth-login-client-username", usernameLimitKey, {
       limit: 8,
       windowMs: LOGIN_WINDOW_MS,
     });
@@ -54,16 +53,18 @@ export async function POST(request: Request) {
     return localRateLimitResponse("Too many login attempts. Try again later.", 10);
   }
   let admin;
+  let valid;
   try {
-    admin = await authenticateLogin(username, password, totpCode);
+    admin = await prisma.localAdmin.findUnique({ where: { username }, select: { id: true, username: true, passwordHash: true } });
+    valid = admin ? await bcrypt.compare(password, admin.passwordHash) : false;
   } finally {
     release?.();
   }
-  if (!admin) {
-    return apiError(invalidLoginMessage, "UNAUTHORIZED", 401);
+  if (!admin || !valid) {
+    return apiError("Invalid username or password.", "UNAUTHORIZED", 401);
   }
 
-  if (usernameLimitKey) await resetLocalRateLimit("auth-login-client-username", usernameLimitKey);
+  if (usernameLimitKey) resetLocalRateLimit("auth-login-client-username", usernameLimitKey);
 
   await prisma.localAdmin.update({ where: { id: admin.id }, data: { lastLoginAt: new Date() } });
   const response = NextResponse.json({ success: true, user: { id: admin.id, username: admin.username } });

@@ -4,6 +4,7 @@ import { readSession } from "./session";
 export type CurrentAdmin = {
   id: string;
   username: string;
+  email?: string;
 };
 
 export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {

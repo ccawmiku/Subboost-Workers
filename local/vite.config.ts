@@ -18,7 +18,7 @@ export default defineConfig({
         if (id === "@local/lib/prisma" || normalizedId === nodePrismaPath || normalizedId === `${nodePrismaPath}.ts` || (id === "./prisma" && fromLocalLib)) {
           return d1PrismaPath;
         }
-        for (const moduleName of ["password", "admin-create", "rate-limit", "source-import", "source-import-jobs", "yaml-delivery", "yaml-jobs", "manual-refresh", "subscription-atomic", "login-credentials", "auth-mode", "totp-management", "rule-catalog", "auth"]) {
+        for (const moduleName of ["rate-limit", "source-import", "source-import-jobs", "yaml-delivery", "yaml-jobs", "manual-refresh", "subscription-atomic", "auth-mode", "rule-catalog", "auth"]) {
           if (id === `@local/lib/${moduleName}` || normalizedId === `${localLibPath}/${moduleName}` || normalizedId === `${localLibPath}/${moduleName}.ts` || (id === `./${moduleName}` && fromLocalLib)) {
             return path.resolve(import.meta.dirname, `cloudflare/${moduleName}.ts`);
           }

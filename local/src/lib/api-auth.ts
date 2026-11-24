@@ -13,7 +13,8 @@ export async function getOptionalCurrentAdmin(): Promise<CurrentAdmin | null> {
 
 // Only subscription routes pass a Request. Account, template and key management remain session-only.
 export async function withCurrentAdmin(handler: AdminResponseHandler, subscriptionRequest?: Request): Promise<Response> {
-  if (subscriptionRequest?.headers.has("authorization")) {
+  const authorization = subscriptionRequest?.headers.get("authorization") || "";
+  if (subscriptionRequest && /^Bearer\s+sbk_/i.test(authorization)) {
     const path = new URL(subscriptionRequest.url).pathname;
     const allowed = subscriptionRequest.method === "GET" && /^\/api\/subscriptions(?:\/[^/]+(?:\/refresh)?)?$/.test(path)
       || subscriptionRequest.method === "PUT" && /^\/api\/subscriptions\/[^/]+$/.test(path)
