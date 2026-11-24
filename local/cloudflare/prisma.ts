@@ -50,19 +50,49 @@ function whereClause(where: Row = {}): { sql: string; values: unknown[] } {
       clauses.push(`${column} IS NULL`);
     } else if (condition && typeof condition === "object" && !(condition instanceof Date) && !Array.isArray(condition)) {
       const expression = condition as Row;
+      let matched = false;
       if ("not" in expression) {
+        matched = true;
         if (expression.not === null) clauses.push(`${column} IS NOT NULL`);
         else { clauses.push(`${column} <> ?`); values.push(encode(expression.not)); }
-      } else if ("in" in expression && Array.isArray(expression.in)) {
+      }
+      if ("in" in expression && Array.isArray(expression.in)) {
+        matched = true;
         if (expression.in.length === 0) clauses.push("1 = 0");
         else {
           clauses.push(`${column} IN (${expression.in.map(() => "?").join(", ")})`);
           values.push(...expression.in.map(encode));
         }
-      } else if ("lte" in expression) {
+      }
+      if ("notIn" in expression && Array.isArray(expression.notIn)) {
+        matched = true;
+        if (expression.notIn.length === 0) clauses.push("1 = 1");
+        else {
+          clauses.push(`${column} NOT IN (${expression.notIn.map(() => "?").join(", ")})`);
+          values.push(...expression.notIn.map(encode));
+        }
+      }
+      if ("gt" in expression) {
+        matched = true;
+        clauses.push(`${column} > ?`);
+        values.push(encode(expression.gt));
+      }
+      if ("gte" in expression) {
+        matched = true;
+        clauses.push(`${column} >= ?`);
+        values.push(encode(expression.gte));
+      }
+      if ("lt" in expression) {
+        matched = true;
+        clauses.push(`${column} < ?`);
+        values.push(encode(expression.lt));
+      }
+      if ("lte" in expression) {
+        matched = true;
         clauses.push(`${column} <= ?`);
         values.push(encode(expression.lte));
-      } else {
+      }
+      if (!matched) {
         throw new Error(`Unsupported database filter: ${field}`);
       }
     } else {
@@ -81,10 +111,13 @@ function selected(row: Row | null, select?: Row): Row | null {
 function model(table: ModelName) {
   const name = identifier(table);
   return {
-    async findMany(args: { where?: Row; select?: Row; include?: Row; orderBy?: Row; take?: number } = {}): Promise<Row[]> {
+    async findMany(args: { where?: Row; select?: Row; include?: Row; orderBy?: Row | Row[]; take?: number } = {}): Promise<Row[]> {
       const filter = whereClause(args.where);
-      const order = args.orderBy ? Object.entries(args.orderBy)[0] : undefined;
-      const orderSql = order ? ` ORDER BY ${identifier(order[0])} ${order[1] === "desc" ? "DESC" : "ASC"}` : "";
+      const orderEntries = (Array.isArray(args.orderBy) ? args.orderBy : args.orderBy ? [args.orderBy] : [])
+        .flatMap((entry) => Object.entries(entry));
+      const orderSql = orderEntries.length
+        ? ` ORDER BY ${orderEntries.map(([field, dir]) => `${identifier(field)} ${dir === "desc" ? "DESC" : "ASC"}`).join(", ")}`
+        : "";
       const takeSql = args.take === undefined ? "" : ` LIMIT ${Math.max(0, Math.floor(args.take))}`;
       const rows = await getCloudflareEnv().DB.prepare(`SELECT * FROM ${name}${filter.sql}${orderSql}${takeSql}`).bind(...filter.values).all<Row>();
       const decodedRows = rows.results.map((value) => decode(value) as Row);
