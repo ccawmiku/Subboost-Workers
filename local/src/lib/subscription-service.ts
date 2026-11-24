@@ -108,6 +108,8 @@ export type GeneratedSubscriptionYaml = {
   autoUpdateIntervalSeconds: number | null;
   isAdmin: boolean;
   stale?: boolean;
+  subscriptionId?: string;
+  lastAccessedAt?: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -145,19 +147,21 @@ function buildLocalSubscriptionConfig(
   );
 }
 
-function assertNodeNameFilterKeepsOutput(
+function generateValidatedSubscriptionYaml(
   nodes: ParsedNode[],
   config: Record<string, unknown>
-): void {
-  const options = buildGenerateOptionsFromConfig(config, { nodes });
-  const hasProxyProviders = Boolean(
-    options.proxyProviders && Object.keys(options.proxyProviders).length > 0
-  );
+): string | null {
+  const { testUrl, testInterval } = getEffectiveTestOptions(config);
+  const proxyProviders = buildProxyProvidersFromConfig(config, { testUrl, testInterval });
+  const options = buildGenerateOptionsFromConfig(config, { nodes, proxyProviders });
+  const hasProxyProviders = Boolean(proxyProviders && Object.keys(proxyProviders).length > 0)
+    || Boolean(options.proxyProviders && Object.keys(options.proxyProviders).length > 0);
   if (nodes.length > 0 && options.nodes.length === 0 && !hasProxyProviders) {
     throw new Error("过滤后没有可用节点");
   }
   // Both the browser and API must save a configuration that can actually be generated.
-  generateClashYaml(options);
+  const yaml = generateClashYaml(options);
+  return nodes.length > 0 || hasProxyProviders ? yaml : null;
 }
 
 export function generateLocalSubscriptionToken(): string {
@@ -221,7 +225,7 @@ export async function createSubscription(ownerId: string, body: unknown): Promis
   if (urls.length === 0 && nodes.length === 0) throw new Error("At least one URL or node is required.");
 
   const config = buildLocalSubscriptionConfig(body);
-  assertNodeNameFilterKeepsOutput(nodes, config);
+  const validatedYaml = generateValidatedSubscriptionYaml(nodes, config);
   const autoUpdateInterval = normalizeLocalAutoUpdateIntervalSeconds(body.autoUpdateInterval);
   const subscriptionInfo = normalizeSubscriptionInfoForPersistence(body.subscriptionInfo) ?? {};
 
@@ -238,7 +242,21 @@ export async function createSubscription(ownerId: string, body: unknown): Promis
     },
     include: { autoUpdateState: true },
   });
-  await scheduleSubscriptionYaml(row.token);
+  await scheduleSubscriptionYaml(
+    row.token,
+    validatedYaml
+      ? {
+          subscriptionId: row.id,
+          sourceUpdatedAt: row.updatedAt.toISOString(),
+          yaml: validatedYaml,
+          name: row.name,
+          subscriptionInfo,
+          cacheExpirySeconds: CACHE_TTL_SECONDS,
+          autoUpdateIntervalSeconds: row.autoUpdateInterval,
+          isAdmin: true,
+        }
+      : undefined
+  );
   return formatSubscription(row);
 }
 
@@ -270,16 +288,19 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
     nextConfig = buildLocalSubscriptionConfig(body, currentSecrets.config);
     data.encryptedConfig = encryptJson(nextConfig);
   }
+  let nextSubscriptionInfo = currentSecrets.subscriptionInfo;
   if ("subscriptionInfo" in body) {
-    data.encryptedSubscriptionInfo = encryptJson(normalizeSubscriptionInfoForPersistence(body.subscriptionInfo) ?? {});
+    nextSubscriptionInfo = normalizeSubscriptionInfoForPersistence(body.subscriptionInfo) ?? {};
+    data.encryptedSubscriptionInfo = encryptJson(nextSubscriptionInfo);
   }
 
+  let validatedYaml: string | null = null;
   if (hasUrls || hasNodes || hasConfig) {
     const nextUrls = hasUrls ? normalizeSubscriptionUrlList(body.urls) : currentSecrets.urls;
     if (nextUrls.length === 0 && nextNodes.length === 0) {
       throw new Error("At least one URL or node is required.");
     }
-    assertNodeNameFilterKeepsOutput(nextNodes, nextConfig);
+    validatedYaml = generateValidatedSubscriptionYaml(nextNodes, nextConfig);
   }
 
   let resetAutoUpdateState = false;
@@ -293,7 +314,21 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
   const row = expectedUpdatedAt
     ? await updateSubscriptionWithReset(current.id, data, resetAutoUpdateState, expectedUpdatedAt)
     : await updateSubscriptionWithReset(current.id, data, resetAutoUpdateState);
-  await scheduleSubscriptionYaml(row.token);
+  await scheduleSubscriptionYaml(
+    row.token,
+    validatedYaml
+      ? {
+          subscriptionId: row.id,
+          sourceUpdatedAt: row.updatedAt.toISOString(),
+          yaml: validatedYaml,
+          name: row.name,
+          subscriptionInfo: nextSubscriptionInfo,
+          cacheExpirySeconds: CACHE_TTL_SECONDS,
+          autoUpdateIntervalSeconds: row.autoUpdateInterval,
+          isAdmin: true,
+        }
+      : undefined
+  );
   return formatSubscription(row);
 }
 

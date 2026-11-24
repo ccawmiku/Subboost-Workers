@@ -100,6 +100,11 @@ vi.mock("./source-import", () => ({
   fetchSourceUserInfoHeadersDirect: mocks.fetchSourceUserInfoHeadersDirect,
 }));
 
+const scheduleSpy = vi.fn(async (..._args: unknown[]) => undefined);
+vi.mock("./yaml-jobs", () => ({
+  scheduleSubscriptionYaml: (...args: unknown[]) => scheduleSpy(...args),
+}));
+
 describe("subscription link rotation", () => {
   it("uses an atomic owner and old-token comparison and updates no other fields", async () => {
     mocks.getAppUrl.mockReturnValue("https://local.subboost.test");
@@ -687,6 +692,36 @@ describe("local subscription service", () => {
     mocks.generateClashYaml.mockImplementationOnce(() => { throw new Error("代理依赖形成循环"); });
     await expect(updateSubscription("owner-1", "sub-1", { config: { enabledGroups: ["auto"] } })).rejects.toThrow("代理依赖形成循环");
     expect(mocks.prisma.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it("passes prebuilt YAML only when created or updated subscriptions already produce nodes or providers", async () => {
+    scheduleSpy.mockClear();
+    await createSubscription("owner-1", {
+      name: "URL only",
+      urls: ["https://example.com/sub"],
+      nodes: [],
+    });
+    expect(scheduleSpy).toHaveBeenLastCalledWith("token-1", undefined);
+
+    scheduleSpy.mockClear();
+    mocks.buildProxyProvidersFromConfig.mockReturnValueOnce({ provider: { type: "http" } });
+    await createSubscription("owner-1", {
+      name: "Provider only",
+      urls: ["https://example.com/p"],
+      nodes: [],
+      config: { sources: [{ id: "p", type: "url", content: "https://example.com/p", useProxyProviders: true }] },
+    });
+    expect(scheduleSpy).toHaveBeenLastCalledWith(
+      "token-1",
+      expect.objectContaining({ subscriptionId: "sub-1", yaml: "mixed-port: 7890\n", name: "Created" })
+    );
+
+    scheduleSpy.mockClear();
+    await updateSubscription("owner-1", "sub-1", { nodes: [node("Updated")] });
+    expect(scheduleSpy).toHaveBeenLastCalledWith(
+      "token-1",
+      expect.objectContaining({ subscriptionId: "sub-1", yaml: "mixed-port: 7890\n" })
+    );
   });
 
 });

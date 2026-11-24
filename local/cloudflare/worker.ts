@@ -15,10 +15,12 @@ import { guardSubscriptionMutation } from "./request-guards";
 import { usageSnapshot } from "./usage";
 import { assertAccessCsrf, authenticateAccessRequest, extractAccessToken } from "./access-auth";
 import { authorizeHumanAccessRequest, runWithAccessRequest } from "./auth";
+import { logError, logInfo } from "./logger";
 import { authenticateSubscriptionApiKey } from "../src/lib/subscription-api-keys";
 
 type QueueMessage = { body: unknown; ack(): void; retry(): void };
 type QueueBatch = { messages: QueueMessage[] };
+type ExecutionCtx = { waitUntil(promise: Promise<unknown>): void };
 
 const RETIRED_ROUTES = new Set([
   "/api/auth/login",
@@ -91,85 +93,97 @@ async function authorizeApiRequest(request: Request, pathname: string): Promise<
 const worker = {
   async fetch(request: Request, environment: unknown, context: unknown): Promise<Response> {
     const pathname = new URL(request.url).pathname;
-
-    const yamlPath = /^\/(?:api\/subscriptions|sub)\/([^/]+)\/config\.yaml$/.exec(pathname);
-    if (yamlPath && (request.method === "GET" || request.method === "HEAD")) {
-      let token: string;
-      try {
-        token = decodeURIComponent(yamlPath[1]);
-      } catch {
-        return jsonResponse({ error: "Invalid subscription token encoding.", code: "BAD_REQUEST" }, 400);
+    try {
+      const yamlPath = /^\/(?:api\/subscriptions|sub)\/([^/]+)\/config\.yaml$/.exec(pathname);
+      if (yamlPath && (request.method === "GET" || request.method === "HEAD")) {
+        let token: string;
+        try {
+          token = decodeURIComponent(yamlPath[1]);
+        } catch {
+          return jsonResponse({ error: "Invalid subscription token encoding.", code: "BAD_REQUEST" }, 400);
+        }
+        return await fastYaml(request, token, context as ExecutionCtx);
       }
-      const delivery = await fastYaml(request, token);
-      return request.method === "HEAD" ? new Response(null, { status: delivery.status, headers: delivery.headers }) : delivery;
+
+      if (RETIRED_ROUTES.has(pathname)) {
+        return jsonResponse({
+          error: "This endpoint is disabled. Authentication and scheduled jobs are managed by Cloudflare.",
+          code: "GONE",
+        }, 410);
+      }
+
+      if (request.method === "POST" && pathname === "/api/auth/logout") {
+        const source = extractAccessToken(request)?.source ?? "cookie";
+        const csrf = assertAccessCsrf(request, source);
+        if (!csrf.ok) return jsonResponse({ error: csrf.error, code: csrf.code }, csrf.status);
+        return new Response(JSON.stringify({ success: true, logoutUrl: "/cdn-cgi/access/logout" }), {
+          status: 200,
+          headers: clearAuthCookiesHeaders(request),
+        });
+      }
+
+      if (request.method === "GET" && pathname === "/api/usage") {
+        return await usageSnapshot(request);
+      }
+
+      if (request.method === "POST" && pathname === "/api/rules/refresh-background") {
+        const human = await authorizeHumanAccessRequest(request);
+        if (!human.ok) return jsonResponse({ error: human.error, code: human.code }, human.status);
+        await queueRuleCatalogRefresh();
+        return new Response(null, { status: 202 });
+      }
+
+      if (pathname.startsWith("/api/")) {
+        const denied = await authorizeApiRequest(request, pathname);
+        if (denied) return denied;
+      }
+
+      const guard = await guardSubscriptionMutation(request);
+      if (guard) return guard;
+
+      return await runWithAccessRequest(request, () => handler.fetch(request, environment as never, context as never));
+    } catch (error) {
+      logError("worker.fetch.unhandled", error, { method: request.method, path: pathname });
+      return jsonResponse({ error: "Internal server error", code: "INTERNAL_ERROR" }, 500);
     }
-
-    if (RETIRED_ROUTES.has(pathname)) {
-      return jsonResponse({
-        error: "This endpoint is disabled. Authentication and scheduled jobs are managed by Cloudflare.",
-        code: "GONE",
-      }, 410);
-    }
-
-    if (request.method === "POST" && pathname === "/api/auth/logout") {
-      const source = extractAccessToken(request)?.source ?? "cookie";
-      const csrf = assertAccessCsrf(request, source);
-      if (!csrf.ok) return jsonResponse({ error: csrf.error, code: csrf.code }, csrf.status);
-      return new Response(JSON.stringify({ success: true, logoutUrl: "/cdn-cgi/access/logout" }), {
-        status: 200,
-        headers: clearAuthCookiesHeaders(request),
-      });
-    }
-
-    if (request.method === "GET" && pathname === "/api/usage") {
-      return usageSnapshot(request);
-    }
-
-    if (request.method === "POST" && pathname === "/api/rules/refresh-background") {
-      const human = await authorizeHumanAccessRequest(request);
-      if (!human.ok) return jsonResponse({ error: human.error, code: human.code }, human.status);
-      await queueRuleCatalogRefresh();
-      return new Response(null, { status: 202 });
-    }
-
-    if (pathname.startsWith("/api/")) {
-      const denied = await authorizeApiRequest(request, pathname);
-      if (denied) return denied;
-    }
-
-    const guard = await guardSubscriptionMutation(request);
-    if (guard) return guard;
-
-    return runWithAccessRequest(request, () => handler.fetch(request, environment as never, context as never));
   },
   async queue(batch: QueueBatch): Promise<void> {
     for (const message of batch.messages) {
+      const kind = message.body && typeof message.body === "object"
+        ? String((message.body as { kind?: unknown }).kind ?? "yaml")
+        : "unknown";
       try {
-        if (message.body && typeof message.body === "object" && (message.body as { kind?: unknown }).kind === "auto-update") {
+        if (kind === "auto-update") {
           await processAutoUpdateMessage(message.body);
-        } else if (message.body && typeof message.body === "object" && (message.body as { kind?: unknown }).kind === "manual-refresh") {
+        } else if (kind === "manual-refresh") {
           await processManualRefreshMessage(message.body);
-        } else if (message.body && typeof message.body === "object" && (message.body as { kind?: unknown }).kind === "source-import") {
+        } else if (kind === "source-import") {
           await processSourceImportMessage(message.body);
-        } else if (message.body && typeof message.body === "object" && (message.body as { kind?: unknown }).kind === "rule-index") {
+        } else if (kind === "rule-index") {
           await processRuleCatalogRefresh();
-        } else if (message.body && typeof message.body === "object" && (message.body as { kind?: unknown }).kind === "rule-list-batch") {
+        } else if (kind === "rule-list-batch") {
           await processRuleListBatch(message.body);
-        } else if (message.body && typeof message.body === "object" && (message.body as { kind?: unknown }).kind === "rule-compose") {
+        } else if (kind === "rule-compose") {
           await processRuleCompose();
         } else {
           await processYamlGenerationMessage(message.body);
         }
         message.ack();
       } catch (error) {
-        console.error("Background job failed", error);
+        logError("worker.queue.job_failed", error, { kind });
         message.retry();
       }
     }
   },
   async scheduled(): Promise<void> {
-    await enqueueDueAutoUpdates();
-    await enqueueRuleCatalogRefresh();
+    try {
+      const enqueuedSubscriptions = await enqueueDueAutoUpdates();
+      await enqueueRuleCatalogRefresh();
+      logInfo("worker.scheduled.completed", { enqueuedSubscriptions });
+    } catch (error) {
+      logError("worker.scheduled.failed", error);
+      throw error;
+    }
   },
 };
 
