@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import type { GeneratedSubscriptionYaml } from "../src/lib/subscription-service";
+import type { PrebuiltSubscriptionYaml } from "../src/lib/yaml-jobs";
 
 type Row = Record<string, unknown>;
 type Statement = {
@@ -11,7 +12,10 @@ type D1Database = { prepare(sql: string): Statement };
 type Queue = { send(body: unknown): Promise<void> };
 const bindings = env as unknown as { DB: D1Database; YAML_QUEUE: Queue };
 
-type SubscriptionVersion = { id: string; updatedAt: string };
+const MAX_D1_YAML_BYTES = 1_000_000;
+const ACCESS_TOUCH_INTERVAL_MS = 15 * 60_000;
+
+type SubscriptionVersion = { id: string; updatedAt: string; lastAccessedAt: string | null };
 type CachedYaml = {
   sourceUpdatedAt: string;
   status: string;
@@ -26,7 +30,9 @@ type CachedYaml = {
 };
 
 async function subscriptionByToken(token: string): Promise<SubscriptionVersion | null> {
-  return bindings.DB.prepare(`SELECT "id", "updatedAt" FROM "Subscription" WHERE "token" = ?`).bind(token).first<SubscriptionVersion>();
+  return bindings.DB.prepare(`SELECT "id", "updatedAt", "lastAccessedAt" FROM "Subscription" WHERE "token" = ?`)
+    .bind(token)
+    .first<SubscriptionVersion>();
 }
 
 async function claimGeneration(subscription: SubscriptionVersion): Promise<boolean> {
@@ -50,7 +56,7 @@ async function claimGeneration(subscription: SubscriptionVersion): Promise<boole
   return result.meta.changes === 1;
 }
 
-function readyResult(cached: CachedYaml, stale: boolean): GeneratedSubscriptionYaml | null {
+function readyResult(cached: CachedYaml, subscription: SubscriptionVersion, stale: boolean): GeneratedSubscriptionYaml | null {
   if (!cached.yaml || !cached.name) return null;
   return {
     yaml: cached.yaml,
@@ -60,6 +66,8 @@ function readyResult(cached: CachedYaml, stale: boolean): GeneratedSubscriptionY
     autoUpdateIntervalSeconds: cached.autoUpdateIntervalSeconds,
     isAdmin: Boolean(cached.isAdmin),
     stale,
+    subscriptionId: subscription.id,
+    lastAccessedAt: subscription.lastAccessedAt,
   };
 }
 
@@ -76,6 +84,22 @@ async function recordGenerationFailure(subscriptionId: string, sourceUpdatedAt: 
   `).bind(nextCount, new Date(Date.now() + retrySeconds * 1000).toISOString(), safeMessage, subscriptionId, sourceUpdatedAt).run();
 }
 
+/** Records subscription pull access timestamps with a 15-minute D1 write throttle without changing updatedAt. */
+export async function touchSubscriptionAccessedAt(subscriptionId?: string, lastAccessedAt?: string | null): Promise<void> {
+  if (!subscriptionId) return;
+  const nowMs = Date.now();
+  const previousMs = lastAccessedAt ? Date.parse(lastAccessedAt) : NaN;
+  if (Number.isFinite(previousMs) && nowMs - previousMs < ACCESS_TOUCH_INTERVAL_MS) {
+    return;
+  }
+  const nowIso = new Date(nowMs).toISOString();
+  const staleBeforeIso = new Date(nowMs - ACCESS_TOUCH_INTERVAL_MS).toISOString();
+  await bindings.DB.prepare(`
+    UPDATE "Subscription" SET "lastAccessedAt" = ?
+    WHERE "id" = ? AND ("lastAccessedAt" IS NULL OR "lastAccessedAt" <= ?)
+  `).bind(nowIso, subscriptionId, staleBeforeIso).run();
+}
+
 export async function getSubscriptionYamlForDelivery(token: string): Promise<GeneratedSubscriptionYaml | "pending" | null> {
   const subscription = await subscriptionByToken(token);
   if (!subscription) return null;
@@ -83,10 +107,12 @@ export async function getSubscriptionYamlForDelivery(token: string): Promise<Gen
     SELECT "sourceUpdatedAt", "status", "yaml", "name", "subscriptionInfo", "cacheExpirySeconds", "autoUpdateIntervalSeconds", "isAdmin", "failureCount", "nextRetryAt"
     FROM "SubscriptionYamlCache" WHERE "subscriptionId" = ?
   `).bind(subscription.id).first<CachedYaml>();
-  if (cached?.sourceUpdatedAt === subscription.updatedAt && cached.status === "ready") return readyResult(cached, false);
+  if (cached?.sourceUpdatedAt === subscription.updatedAt && cached.status === "ready") {
+    return readyResult(cached, subscription, false);
+  }
   if (cached?.sourceUpdatedAt === subscription.updatedAt && cached.status === "empty") return null;
   try { await enqueueVersion(subscription, token); } catch { /* failure and retry time were saved by enqueueVersion */ }
-  if (cached) return readyResult(cached, true) ?? "pending";
+  if (cached) return readyResult(cached, subscription, true) ?? "pending";
   return "pending";
 }
 
@@ -98,6 +124,49 @@ export async function getYamlGenerationFailure(token: string): Promise<{ retryAf
   `).bind(token).first<{ nextRetryAt: string | null }>();
   if (!row) return null;
   return { retryAfterSeconds: Math.max(1, Math.min(3600, Math.ceil((Date.parse(row.nextRetryAt || "") - Date.now()) / 1000) || 60)) };
+}
+
+/** Stores pre-generated YAML directly into SubscriptionYamlCache when saving a subscription. */
+export async function storePrebuiltSubscriptionYaml(prebuilt: PrebuiltSubscriptionYaml): Promise<boolean> {
+  if (new TextEncoder().encode(prebuilt.yaml).byteLength > MAX_D1_YAML_BYTES) {
+    return false;
+  }
+  const now = new Date().toISOString();
+  const result = await bindings.DB.prepare(`
+    INSERT INTO "SubscriptionYamlCache" (
+      "subscriptionId", "sourceUpdatedAt", "status", "enqueuedAt", "yaml", "name",
+      "subscriptionInfo", "cacheExpirySeconds", "autoUpdateIntervalSeconds", "isAdmin",
+      "failureCount", "nextRetryAt", "lastError"
+    )
+    SELECT ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL
+    WHERE EXISTS (SELECT 1 FROM "Subscription" WHERE "id" = ? AND "updatedAt" = ?)
+    ON CONFLICT("subscriptionId") DO UPDATE SET
+      "sourceUpdatedAt" = excluded."sourceUpdatedAt",
+      "status" = 'ready',
+      "enqueuedAt" = excluded."enqueuedAt",
+      "yaml" = excluded."yaml",
+      "name" = excluded."name",
+      "subscriptionInfo" = excluded."subscriptionInfo",
+      "cacheExpirySeconds" = excluded."cacheExpirySeconds",
+      "autoUpdateIntervalSeconds" = excluded."autoUpdateIntervalSeconds",
+      "isAdmin" = excluded."isAdmin",
+      "failureCount" = 0,
+      "nextRetryAt" = NULL,
+      "lastError" = NULL
+  `).bind(
+    prebuilt.subscriptionId,
+    prebuilt.sourceUpdatedAt,
+    now,
+    prebuilt.yaml,
+    prebuilt.name,
+    JSON.stringify(prebuilt.subscriptionInfo),
+    prebuilt.cacheExpirySeconds,
+    prebuilt.autoUpdateIntervalSeconds,
+    Number(prebuilt.isAdmin),
+    prebuilt.subscriptionId,
+    prebuilt.sourceUpdatedAt
+  ).run();
+  return result.meta.changes === 1;
 }
 
 async function enqueueVersion(subscription: SubscriptionVersion, token: string): Promise<void> {
@@ -132,7 +201,7 @@ export async function processYamlGenerationMessage(message: unknown): Promise<vo
         .bind(before.id, before.updatedAt).run();
       return;
     }
-    if (new TextEncoder().encode(generated.yaml).byteLength > 1_000_000) {
+    if (new TextEncoder().encode(generated.yaml).byteLength > MAX_D1_YAML_BYTES) {
       throw new Error("Generated YAML exceeds personal D1 cache limit");
     }
     await bindings.DB.prepare(`

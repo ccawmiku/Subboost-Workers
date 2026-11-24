@@ -1,5 +1,5 @@
 import { apiError } from "@local/lib/http";
-import { getSubscriptionYamlForDelivery } from "@local/lib/yaml-delivery";
+import { getSubscriptionYamlForDelivery, getYamlGenerationFailure } from "@local/lib/yaml-delivery";
 import { buildSubscriptionResponseHeaders } from "@subboost/server-core/subscription";
 import {
   consumeLocalRateLimit,
@@ -33,17 +33,22 @@ export async function GET(request: Request, { params }: RouteContext) {
   }
   const result = await getSubscriptionYamlForDelivery(token);
   if (result === "pending") {
-    const response = apiError("Subscription YAML is being prepared. Retry shortly.", "PREPARING", 503);
-    response.headers.set("Retry-After", "3");
+    const failed = await getYamlGenerationFailure(token);
+    const response = failed
+      ? apiError("Subscription YAML generation failed and will retry automatically.", "GENERATION_FAILED", 503)
+      : apiError("Subscription YAML is being prepared. Retry shortly.", "PREPARING", 503);
+    response.headers.set("Retry-After", String(failed?.retryAfterSeconds ?? 3));
     return response;
   }
   if (!result) return apiError("Subscription YAML not found.", "NOT_FOUND", 404);
-  return new Response(result.yaml, {
-    headers: buildSubscriptionResponseHeaders(result.name, result.subscriptionInfo, {
+  const headers = new Headers(
+    buildSubscriptionResponseHeaders(result.name, result.subscriptionInfo, {
       cacheControl: "no-store",
       cacheExpirySeconds: result.cacheExpirySeconds,
       autoUpdateIntervalSeconds: result.autoUpdateIntervalSeconds,
       isAdmin: result.isAdmin,
-    }),
-  });
+    })
+  );
+  if (result.stale) headers.set("X-SubBoost-Stale", "1");
+  return new Response(result.yaml, { headers });
 }

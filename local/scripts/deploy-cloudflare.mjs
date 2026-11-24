@@ -76,6 +76,13 @@ generated.d1_databases = source.d1_databases.map((dbConfig) => ({ ...dbConfig, m
 for (const field of ["account_id", "routes", "workers_dev", "preview_urls", "vars", "keep_vars", "observability", "limits", "placement"]) {
   if (source[field] !== undefined) generated[field] = source[field];
 }
+// Older private configs may still enable telemetry that stores token-bearing request URLs.
+const observability = generated.observability ?? {};
+generated.observability = {
+  ...observability,
+  logs: { ...observability.logs, invocation_logs: false },
+  traces: { ...observability.traces, enabled: false },
+};
 writeFileSync(generatedPath, JSON.stringify(generated));
 run(process.execPath, [wranglerPath, "d1", "migrations", "apply", source.d1_databases[0].database_name, "--remote", "--config", sourcePath]);
 run(process.execPath, [wranglerPath, "deploy", "--config", generatedPath,

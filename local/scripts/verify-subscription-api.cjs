@@ -169,12 +169,14 @@ process.chdir(path.resolve(__dirname, "../.."));
     const subToken = created.body.subscription.token;
     const url = "/api/subscriptions/" + created.body.subscription.id;
 
-    // 5. Public YAML routes work WITHOUT Access JWT (preserving compatibility) and reject malformed URL encoding cleanly
+    // 5. Public YAML routes work immediately after save WITHOUT Access JWT or Queue execution
     for (const publicPath of [`/api/subscriptions/${encodeURIComponent(subToken)}/config.yaml`, `/sub/${encodeURIComponent(subToken)}/config.yaml`]) {
       const yamlRes = await call(publicPath);
-      assert.ok(yamlRes.status === 200 || yamlRes.status === 503, `Unexpected YAML status ${yamlRes.status}`);
+      assert.equal(yamlRes.status, 200, `Expected immediate 200 YAML cache hit at ${publicPath}, got ${yamlRes.status}: ${JSON.stringify(yamlRes.body)}`);
+      assert.equal(typeof yamlRes.body, "string");
+      assert.ok(yamlRes.body.includes("interval: 30"), "Expected initial interval: 30 in prebuilt YAML");
       const headRes = await call(publicPath, "HEAD");
-      assert.equal(headRes.status, yamlRes.status);
+      assert.equal(headRes.status, 200);
     }
     assert.equal((await call("/api/subscriptions/%E0%A4%A/config.yaml")).status, 400);
 
@@ -195,6 +197,9 @@ process.chdir(path.resolve(__dirname, "../.."));
     };
     const saved = await call(url, "PUT", { config: modified }, { ...auth, "If-Match": etag });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const updatedYamlRes = await call(`/api/subscriptions/${encodeURIComponent(subToken)}/config.yaml`);
+    assert.equal(updatedYamlRes.status, 200, "Expected immediate 200 YAML cache hit after PUT update");
+    assert.ok(updatedYamlRes.body.includes("interval: 60"), "Expected updated interval: 60 in prebuilt YAML");
     const browser = await call(url, "GET", undefined, userCookie);
     assert.equal(browser.body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
     assert.equal(browser.body.subscription.config.dialerProxyGroups[0].preserveDirect, true);

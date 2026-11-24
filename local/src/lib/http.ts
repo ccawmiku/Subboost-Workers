@@ -14,7 +14,9 @@ export type LocalApiErrorCode =
   | "PAYLOAD_TOO_LARGE"
   | "CONFIGURATION_ERROR"
   | "INTERNAL_ERROR"
-  | "PREPARING";
+  | "PREPARING"
+  | "GENERATION_FAILED"
+  | "GONE";
 
 export const LOCAL_JSON_BODY_LIMITS = {
   small: 64 * 1024,
