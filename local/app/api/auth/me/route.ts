@@ -21,6 +21,7 @@ export async function GET() {
       ? {
           id: admin.id,
           username: admin.username,
+          ...(admin.email ? { email: admin.email } : {}),
           name: admin.username,
           avatarUrl: null,
           trustLevel: 4,

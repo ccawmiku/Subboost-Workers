@@ -1,36 +1,102 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "cloudflare:workers";
-import { cookies } from "next/headers";
-import { jwtVerify } from "jose";
-import { deriveSessionRevocationIdentity, SESSION_CLOCK_TOLERANCE_SECONDS } from "@subboost/server-core/session-revocation";
+import { headers } from "next/headers";
+import {
+  assertAccessCsrf,
+  authenticateAccessRequest,
+  type AccessAuthResult,
+} from "./access-auth";
 
-type Statement = { bind(...values: unknown[]): Statement; first<T>(): Promise<T | null> };
-const bindings = env as unknown as { DB: { prepare(sql: string): Statement }; JWT_SECRET: string };
-export type CurrentAdmin = { id: string; username: string };
+type Statement = {
+  bind(...values: unknown[]): Statement;
+  first<T>(): Promise<T | null>;
+  run(): Promise<{ meta: { changes: number } }>;
+};
+const db = (env as unknown as { DB: { prepare(sql: string): Statement } }).DB;
 
-export async function adminFromSessionToken(token: string): Promise<CurrentAdmin | null> {
-  if (!token || !bindings.JWT_SECRET) return null;
-  try {
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(bindings.JWT_SECRET), {
-      algorithms: ["HS256"], clockTolerance: SESSION_CLOCK_TOLERANCE_SECONDS,
-    });
-    if (payload.iss !== "subboost-local" || typeof payload.sub !== "string" || typeof payload.username !== "string") return null;
-    const identity = deriveSessionRevocationIdentity({ namespace: "subboost-local", token, claims: payload });
-    const revoked = await bindings.DB.prepare(`SELECT "revocationKey" FROM "RevokedSession" WHERE "revocationKey" = ?`)
-      .bind(identity.key).first<{ revocationKey: string }>();
-    if (revoked) return null;
-    const admin = await bindings.DB.prepare(`SELECT "id", "username", "authVersion" FROM "LocalAdmin" WHERE "id" = ?`)
-      .bind(payload.sub).first<CurrentAdmin & { authVersion: number }>();
-    if (!admin || admin.username !== payload.username || admin.authVersion !== (payload.authVersion ?? 0)) return null;
-    return { id: admin.id, username: admin.username };
-  } catch { return null; }
+export type CurrentAdmin = { id: string; username: string; email?: string };
+export type HumanAuthCheckResult =
+  | { ok: true; admin: CurrentAdmin }
+  | Extract<AccessAuthResult, { ok: false }>;
+
+const accessRequestStorage = new AsyncLocalStorage<Request>();
+
+function deriveUsername(email: string): string {
+  const prefix = email.split("@")[0]?.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 32) || "";
+  return prefix || "admin";
 }
 
+/** Runs an async handler with the active incoming Request bound for Server Component auth lookups. */
+export function runWithAccessRequest<T>(request: Request, fn: () => Promise<T>): Promise<T> {
+  return accessRequestStorage.run(request, fn);
+}
+
+/** Resolves the singleton administrator row or provisions it idempotently on first Access sign-in. */
+export async function resolveSingleAdmin(email: string): Promise<CurrentAdmin> {
+  const existing = await db.prepare(`SELECT "id", "username" FROM "LocalAdmin" ORDER BY "createdAt" ASC LIMIT 1`)
+    .first<{ id: string; username: string }>();
+  if (existing) {
+    return { id: existing.id, username: existing.username, email };
+  }
+
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const username = deriveUsername(email);
+  await db.prepare(`
+    INSERT INTO "LocalAdmin" ("id", "username", "passwordHash", "createdAt", "updatedAt", "lastLoginAt")
+    SELECT ?, ?, 'cloudflare-access-managed', ?, ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM "LocalAdmin")
+  `).bind(id, username, now, now, now).run();
+
+  const created = await db.prepare(`SELECT "id", "username" FROM "LocalAdmin" ORDER BY "createdAt" ASC LIMIT 1`)
+    .first<{ id: string; username: string }>();
+  if (!created) {
+    throw new Error("Unable to resolve administrator record.");
+  }
+  return { id: created.id, username: created.username, email };
+}
+
+/** Authenticates a human administrator from a Cloudflare Access request and checks CSRF on mutations. */
+export async function authorizeHumanAccessRequest(request: Request): Promise<HumanAuthCheckResult> {
+  const result = await authenticateAccessRequest(request);
+  if (!result.ok) return result;
+  if (result.identity.kind !== "user") {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN",
+      error: "Human Cloudflare Access login required.",
+    };
+  }
+  const csrf = assertAccessCsrf(request);
+  if (!csrf.ok) return csrf;
+  const admin = await resolveSingleAdmin(result.identity.email);
+  return { ok: true, admin };
+}
+
+/** Returns the authenticated administrator for the provided request or null if unauthenticated. */
+export async function adminFromAccessRequest(request: Request): Promise<CurrentAdmin | null> {
+  const result = await authorizeHumanAccessRequest(request);
+  return result.ok ? result.admin : null;
+}
+
+/** Returns the authenticated administrator within an active Worker/App Router request scope. */
 export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
-  const token = (await cookies()).get("subboost_local_session")?.value;
-  return token ? adminFromSessionToken(token) : null;
+  const activeRequest = accessRequestStorage.getStore();
+  if (activeRequest) {
+    return adminFromAccessRequest(activeRequest);
+  }
+  const incomingHeaders = await headers();
+  const host = incomingHeaders.get("host")?.trim() || "localhost";
+  const proto = host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https";
+  const fallbackRequest = new Request(`${proto}://${host}/`, {
+    method: "GET",
+    headers: incomingHeaders,
+  });
+  return adminFromAccessRequest(fallbackRequest);
 }
 
+/** Initial local password setup is never required when Cloudflare Access manages authentication. */
 export async function isSetupRequired(): Promise<boolean> {
-  const row = await bindings.DB.prepare(`SELECT COUNT(*) AS count FROM "LocalAdmin"`).first<{ count: number }>();
-  return (row?.count ?? 0) === 0;
+  return false;
 }

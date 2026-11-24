@@ -1,64 +1,234 @@
-const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
-const { SignJWT } = require('jose');
-const { randomBytes } = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
-const assert = require('node:assert/strict');
-// Uses a fresh in-memory Workers runtime and D1 database. No remote resources or real credentials.
-process.chdir(path.resolve(__dirname, '../..'));
+const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+const { SignJWT, exportJWK, importPKCS8 } = require("jose");
+const { generateKeyPairSync, randomBytes } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+
+// Uses a fresh in-memory Workers runtime, ephemeral RS256 JWKS, and D1 database.
+process.chdir(path.resolve(__dirname, "../.."));
+
 (async () => {
- const bindings = { JWT_SECRET: randomBytes(40).toString('hex'), ENCRYPTION_KEY: randomBytes(40).toString('hex'), AUTH_PEPPER: randomBytes(40).toString('hex'), APP_URL:'http://127.0.0.1:8787', NODE_ENV:'production' };
- const mf = new Miniflare(convertV4MiniflareOptions({name:"api-check",modulesRoot:path.resolve('local/dist/server'),modules:[{type:'ESModule',path:path.resolve('local/dist/server/index.js')},...fs.readdirSync('local/dist/server',{recursive:true}).filter(file=>/\.m?js$/.test(file)&&file!=='index.js').map(file=>({type:'ESModule',path:path.resolve('local/dist/server',file)}))],compatibilityDate:'2026-09-26',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:'api-check'},queueProducers:{YAML_QUEUE:'jobs'},queueConsumers:{jobs:{maxBatchSize:1}},bindings}));
- try {
-  const db=await mf.getD1Database('DB');
-  for(const file of fs.readdirSync('local/cloudflare/migrations').filter(f=>f.endsWith('.sql')).sort()) {
-   const sql=fs.readFileSync(path.join('local/cloudflare/migrations',file),'utf8').replace(/^\s*--.*$/gm,'');
-   for(const statement of sql.split(';').map(s=>s.trim()).filter(Boolean)) await db.prepare(statement).run();
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const publicJwk = await exportJWK(publicKey);
+  publicJwk.kid = "test-key-1";
+  publicJwk.alg = "RS256";
+  publicJwk.use = "sig";
+  const signingKey = await importPKCS8(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), "RS256");
+
+  const teamDomain = "https://test-team.cloudflareaccess.com";
+  const audience = "test-aud-1";
+
+  const signAccess = async (claims) =>
+    new SignJWT(claims)
+      .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
+      .setIssuer(teamDomain)
+      .setAudience(audience)
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(signingKey);
+
+  const bindings = {
+    ENCRYPTION_KEY: randomBytes(40).toString("hex"),
+    APP_URL: "http://127.0.0.1:8787",
+    NODE_ENV: "production",
+    CF_ACCESS_TEAM_DOMAIN: teamDomain,
+    CF_ACCESS_AUD: audience,
+    CF_ACCESS_ALLOWED_EMAILS: "owner@example.test",
+    CF_ACCESS_ALLOWED_SERVICE_TOKENS: "svc-client-1",
+    CF_ACCESS_JWKS_JSON: JSON.stringify({ keys: [publicJwk] }),
+  };
+
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      name: "api-check",
+      modulesRoot: path.resolve("local/dist/server"),
+      modules: [
+        { type: "ESModule", path: path.resolve("local/dist/server/index.js") },
+        ...fs
+          .readdirSync("local/dist/server", { recursive: true })
+          .filter((file) => /\.m?js$/.test(file) && file !== "index.js")
+          .map((file) => ({ type: "ESModule", path: path.resolve("local/dist/server", file) })),
+      ],
+      compatibilityDate: "2026-09-26",
+      compatibilityFlags: ["nodejs_compat"],
+      d1Databases: { DB: "api-check" },
+      queueProducers: { YAML_QUEUE: "jobs" },
+      queueConsumers: { jobs: { maxBatchSize: 1 } },
+      bindings,
+    })
+  );
+
+  try {
+    const db = await mf.getD1Database("DB");
+    for (const file of fs.readdirSync("local/cloudflare/migrations").filter((f) => f.endsWith(".sql")).sort()) {
+      const sql = fs.readFileSync(path.join("local/cloudflare/migrations", file), "utf8").replace(/^\s*--.*$/gm, "");
+      for (const statement of sql.split(";").map((s) => s.trim()).filter(Boolean)) {
+        await db.prepare(statement).run();
+      }
+    }
+
+    const userJwt = await signAccess({ sub: "user-1", email: "owner@example.test" });
+    const unauthorizedEmailJwt = await signAccess({ sub: "user-2", email: "stranger@example.test" });
+    const serviceJwt = await signAccess({ common_name: "svc-client-1" });
+
+    const userHeader = { "Cf-Access-Jwt-Assertion": userJwt };
+    const userCookie = { Cookie: `CF_Authorization=${userJwt}` };
+    const browserHeaders = { ...userHeader, ...userCookie, Origin: "http://127.0.0.1:8787", "Sec-Fetch-Site": "same-origin" };
+    const serviceHeader = { "Cf-Access-Jwt-Assertion": serviceJwt };
+
+    async function call(url, method = "GET", data, headers = {}) {
+      const response = await mf.dispatchFetch("http://127.0.0.1:8787" + url, {
+        method,
+        headers: { "Content-Type": "application/json", ...headers },
+        ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+      });
+      const text = await response.text();
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = text;
+      }
+      return { status: response.status, body, headers: response.headers };
+    }
+
+    // 1. Public live health & retired password/TOTP/setup/cron routes
+    assert.equal((await call("/api/health/live")).status, 200);
+    for (const [retiredPath, method] of [
+      ["/api/auth/login", "POST"],
+      ["/api/auth/password", "POST"],
+      ["/api/auth/totp", "GET"],
+      ["/api/setup/admin", "POST"],
+      ["/api/cron/update-rule-index", "POST"],
+      ["/api/cron/update-subscriptions", "POST"],
+    ]) {
+      assert.equal((await call(retiredPath, method)).status, 410);
+    }
+
+    // 2. Unauthenticated and unauthorized Access checks
+    assert.equal((await call("/api/subscriptions")).status, 401);
+    assert.equal((await call("/api/settings/api-keys")).status, 401);
+    assert.equal((await call("/api/usage")).status, 401);
+    assert.equal((await call("/api/health/ready")).status, 401);
+    assert.equal((await call("/api/subscriptions", "GET", undefined, { "Cf-Access-Jwt-Assertion": unauthorizedEmailJwt })).status, 403);
+    assert.equal((await call("/api/subscriptions", "GET", undefined, serviceHeader)).status, 403);
+    assert.equal((await call("/api/health/ready", "GET", undefined, serviceHeader)).status, 200);
+    assert.equal((await call("/api/auth/me")).body.authenticated, false);
+    assert.equal((await call("/api/auth/me")).body.cloudflareAccess, true);
+
+    // 3. Human Access auto-provisions/resolves singleton admin & supports cookie fallback + CSRF
+    const me = await call("/api/auth/me", "GET", undefined, userHeader);
+    assert.equal(me.status, 200);
+    assert.equal(me.body.authenticated, true);
+    assert.equal(me.body.cloudflareAccess, true);
+    assert.equal(me.body.user.email, "owner@example.test");
+    assert.equal((await call("/api/usage", "GET", undefined, userHeader)).status, 200);
+
+    // Cookie read succeeds, cross-origin cookie write is rejected by CSRF guard, same-origin succeeds
+    assert.equal((await call("/api/subscriptions", "GET", undefined, userCookie)).status, 200);
+    assert.equal(
+      (await call("/api/settings/api-keys", "POST", { name: "csrf-test" }, { ...userCookie, Origin: "https://evil.example" })).status,
+      403
+    );
+
+    // 4. Create API Key & Subscription via Access header + same-origin cookie
+    const keyInput = { name: "runtime AI", permission: "write", expiresInDays: 7 };
+    assert.equal((await call("/api/settings/api-keys", "POST", keyInput, userHeader)).status, 403);
+    const keyResult = await call("/api/settings/api-keys", "POST", keyInput, browserHeaders);
+    assert.equal(keyResult.status, 201, JSON.stringify(keyResult.body));
+    const auth = { ...serviceHeader, Authorization: `Bearer ${keyResult.body.key}` };
+
+    const created = await call(
+      "/api/subscriptions",
+      "POST",
+      {
+        name: "Runtime subscription",
+        nodes: [
+          { name: "Entry", type: "ss", server: "entry.example.test", port: 443, cipher: "aes-128-gcm", password: "test-only" },
+          { name: "VPS", type: "ss", server: "vps.example.test", port: 443, cipher: "aes-128-gcm", password: "test-only" },
+        ],
+        config: {
+          enabledGroups: ["final"],
+          dialerProxyGroups: [{ id: "relay", name: "Relay", type: "select", preserveDirect: true, relayNodes: ["Entry"], targetNodes: ["VPS"] }],
+          proxyGroupAdvanced: {
+            final: {
+              groupType: "fallback",
+              testInterval: 30,
+              excludedMembers: [{ kind: "node", name: "Entry" }],
+              extraMembers: [{ kind: "dialer", id: "relay" }],
+              memberOrder: [{ kind: "node", name: "VPS" }, { kind: "dialer", id: "relay" }],
+            },
+          },
+        },
+      },
+      { ...userCookie, Origin: "http://127.0.0.1:8787", "Sec-Fetch-Site": "same-origin" }
+    );
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+
+    const subToken = created.body.subscription.token;
+    const url = "/api/subscriptions/" + created.body.subscription.id;
+
+    // 5. Public YAML routes work WITHOUT Access JWT (preserving compatibility) and reject malformed URL encoding cleanly
+    for (const publicPath of [`/api/subscriptions/${encodeURIComponent(subToken)}/config.yaml`, `/sub/${encodeURIComponent(subToken)}/config.yaml`]) {
+      const yamlRes = await call(publicPath);
+      assert.ok(yamlRes.status === 200 || yamlRes.status === 503, `Unexpected YAML status ${yamlRes.status}`);
+      const headRes = await call(publicPath, "HEAD");
+      assert.equal(headRes.status, yamlRes.status);
+    }
+    assert.equal((await call("/api/subscriptions/%E0%A4%A/config.yaml")).status, 400);
+
+    // 6. Service Token + API Key CRUD, ETag conflict, cycle rejection and read-only isolation
+    assert.equal((await call("/api/subscriptions", "GET", undefined, auth)).status, 200);
+    assert.equal((await call("/api/subscriptions", "GET", undefined, { Authorization: `Bearer ${keyResult.body.key}` })).status, 401);
+    assert.equal((await call("/api/subscriptions/schema", "GET", undefined, auth)).body.openapi, "3.1.0");
+    const read = await call(url, "GET", undefined, auth);
+    assert.equal(read.status, 200, JSON.stringify(read.body));
+    const etag = read.headers.get("etag");
+    assert.ok(etag);
+    const modified = {
+      ...read.body.subscription.config,
+      proxyGroupAdvanced: {
+        ...read.body.subscription.config.proxyGroupAdvanced,
+        final: { ...read.body.subscription.config.proxyGroupAdvanced.final, testInterval: 60 },
+      },
+    };
+    const saved = await call(url, "PUT", { config: modified }, { ...auth, "If-Match": etag });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const browser = await call(url, "GET", undefined, userCookie);
+    assert.equal(browser.body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
+    assert.equal(browser.body.subscription.config.dialerProxyGroups[0].preserveDirect, true);
+    assert.equal((await call(url, "PUT", { name: "stale" }, { ...auth, "If-Match": etag })).status, 409);
+    assert.equal((await call(url, "PUT", { name: "missing-version" }, auth)).status, 428);
+    assert.equal((await call(url, "DELETE", undefined, auth)).status, 403);
+    assert.equal((await call("/api/settings/api-keys", "POST", { name: "escalation" }, auth)).status, 403);
+    const latest = await call(url, "GET", undefined, auth);
+    const broken = { ...modified, dialerProxyGroups: [{ ...modified.dialerProxyGroups[0], relayNodes: ["🐟 漏网之鱼"] }] };
+    assert.equal((await call(url, "PUT", { config: broken }, { ...auth, "If-Match": latest.headers.get("etag") })).status, 400);
+    assert.equal((await call(url, "GET", undefined, userCookie)).body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
+
+    const ro = await call("/api/settings/api-keys", "POST", { name: "readonly", permission: "read", expiresInDays: 7 }, browserHeaders);
+    const roAuth = { ...serviceHeader, Authorization: `Bearer ${ro.body.key}` };
+    assert.equal((await call(url, "GET", undefined, roAuth)).status, 200);
+    assert.equal((await call(url, "PUT", { name: "not allowed" }, { ...roAuth, "If-Match": latest.headers.get("etag") })).status, 403);
+    const revoked = await call("/api/settings/api-keys/" + keyResult.body.metadata.id, "DELETE", undefined, browserHeaders);
+    assert.equal(revoked.status, 200);
+    assert.equal((await call(url, "GET", undefined, auth)).status, 401);
+    const listed = await call("/api/settings/api-keys", "GET", undefined, userHeader);
+    assert.equal(JSON.stringify(listed.body).includes(ro.body.key), false);
+    const storage = await db.prepare("SELECT keyHash,prefix FROM SubscriptionApiKey").all();
+    assert.equal(JSON.stringify(storage.results).includes(ro.body.key), false);
+
+    // 7. Logout clears cookies and returns Cloudflare Access logoutUrl
+    const logoutRes = await call("/api/auth/logout", "POST", undefined, browserHeaders);
+    assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.body.logoutUrl, "/cdn-cgi/access/logout");
+
+    console.log("PASS: Cloudflare Access JWT, CSRF, Service Token + API Key, public YAML compatibility, and D1 migrations");
+  } finally {
+    await mf.dispose();
   }
-  await db.prepare('INSERT INTO LocalAdmin (id,username,passwordHash,updatedAt,authVersion) VALUES (?,?,?,?,0)').bind('runtime-admin','runtime','test-only-password-hash',new Date().toISOString()).run();
-  const session=await new SignJWT({username:'runtime',authVersion:0}).setProtectedHeader({alg:'HS256'}).setIssuer('subboost-local').setSubject('runtime-admin').setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(bindings.JWT_SECRET));
-  const cookie={Cookie:`subboost_local_session=${session}`};
-  async function call(url,method='GET',data,headers={}) {
-   const response=await mf.dispatchFetch('http://127.0.0.1:8787'+url,{method,headers:{'Content-Type':'application/json',...headers},...(data===undefined?{}:{body:JSON.stringify(data)})});
-   const text=await response.text(); let body;try{body=JSON.parse(text)}catch{body=text}
-   return {status:response.status,body,headers:response.headers};
-  }
-  const keyResult=await call('/api/settings/api-keys','POST',{name:'runtime AI',permission:'write',expiresInDays:7},cookie);
-  assert.equal(keyResult.status,201,JSON.stringify(keyResult.body));
-  const auth={Authorization:`Bearer ${keyResult.body.key}`};
-  const created=await call('/api/subscriptions','POST',{name:'Runtime subscription',nodes:[{name:'Entry',type:'ss',server:'entry.example.test',port:443,cipher:'aes-128-gcm',password:'test-only'},{name:'VPS',type:'ss',server:'vps.example.test',port:443,cipher:'aes-128-gcm',password:'test-only'}],config:{enabledGroups:['final'],dialerProxyGroups:[{id:'relay',name:'Relay',type:'select',preserveDirect:true,relayNodes:['Entry'],targetNodes:['VPS']}],proxyGroupAdvanced:{final:{groupType:'fallback',testInterval:30,excludedMembers:[{kind:'node',name:'Entry'}],extraMembers:[{kind:'dialer',id:'relay'}],memberOrder:[{kind:'node',name:'VPS'},{kind:'dialer',id:'relay'}]}}}},cookie);
-  assert.equal(created.status,201,JSON.stringify(created.body));
-  const url='/api/subscriptions/'+created.body.subscription.id;
-  assert.equal((await call('/api/subscriptions','GET',undefined,auth)).status,200);
-  assert.equal((await call('/api/subscriptions/schema','GET',undefined,auth)).body.openapi,'3.1.0');
-  const read=await call(url,'GET',undefined,auth);
-  assert.equal(read.status,200,JSON.stringify(read.body));
-  const etag=read.headers.get('etag');assert.ok(etag);
-  const modified={...read.body.subscription.config,proxyGroupAdvanced:{...read.body.subscription.config.proxyGroupAdvanced,final:{...read.body.subscription.config.proxyGroupAdvanced.final,testInterval:60}}};
-  const saved=await call(url,'PUT',{config:modified},{...auth,'If-Match':etag});
-  assert.equal(saved.status,200,JSON.stringify(saved.body));
-  const browser=await call(url,'GET',undefined,cookie);
-  assert.equal(browser.body.subscription.config.proxyGroupAdvanced.final.testInterval,60);
-  assert.equal(browser.body.subscription.config.dialerProxyGroups[0].preserveDirect,true);
-  assert.equal((await call(url,'PUT',{name:'stale'},{...auth,'If-Match':etag})).status,409);
-  assert.equal((await call(url,'PUT',{name:'missing-version'},auth)).status,428);
-  assert.equal((await call(url,'DELETE',undefined,auth)).status,401);
-  assert.equal((await call('/api/settings/api-keys','POST',{name:'escalation'},auth)).status,401);
-  const latest=await call(url,'GET',undefined,auth);
-  const broken={...modified,dialerProxyGroups:[{...modified.dialerProxyGroups[0],relayNodes:['🐟 漏网之鱼']}]};
-  assert.equal((await call(url,'PUT',{config:broken},{...auth,'If-Match':latest.headers.get('etag')})).status,400);
-  assert.equal((await call(url,'GET',undefined,cookie)).body.subscription.config.proxyGroupAdvanced.final.testInterval,60);
-  const ro=await call('/api/settings/api-keys','POST',{name:'readonly',permission:'read',expiresInDays:7},cookie);
-  const roAuth={Authorization:`Bearer ${ro.body.key}`};
-  assert.equal((await call(url,'GET',undefined,roAuth)).status,200);
-  assert.equal((await call(url,'PUT',{name:'not allowed'},{...roAuth,'If-Match':latest.headers.get('etag')})).status,403);
-  const revoked=await call('/api/settings/api-keys/'+keyResult.body.metadata.id,'DELETE',undefined,cookie);
-  assert.equal(revoked.status,200);
-  assert.equal((await call(url,'GET',undefined,auth)).status,401);
-  const listed=await call('/api/settings/api-keys','GET',undefined,cookie);
-  assert.equal(JSON.stringify(listed.body).includes(ro.body.key),false);
-  const storage=await db.prepare('SELECT keyHash,prefix FROM SubscriptionApiKey').all();
-  assert.equal(JSON.stringify(storage.results).includes(ro.body.key),false);
-  console.log('PASS: local D1 migrations, key lifecycle, shared frontend/API save, ETag conflict, invalid-cycle rejection, scope restrictions and revocation');
- } finally {await mf.dispose();}
-})().catch(error=>{console.error(error);process.exitCode=1});
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

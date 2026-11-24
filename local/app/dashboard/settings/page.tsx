@@ -7,9 +7,14 @@ import { Button } from "@subboost/ui/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@subboost/ui/components/ui/card";
 import { SwitchField } from "@subboost/ui/components/ui/switch-field";
 import { useUserStore } from "@subboost/ui/store/user-store";
-import { TotpSettings } from "@local/components/totp-settings";
 import { ApiKeySettings } from "@local/components/api-key-settings";
-import { PasswordSettings } from "@local/components/password-settings";
+import { CloudflareAccessCard } from "@local/components/cloudflare-access-card";
+
+type AuthModeMeta = {
+  cloudflareAccess: boolean;
+  logoutUrl: string | null;
+  email: string | null;
+};
 
 export default function SettingsPage() {
   const { user, fetchUser, logout } = useUserStore();
@@ -18,6 +23,7 @@ export default function SettingsPage() {
   const [sourceImportSaving, setSourceImportSaving] = React.useState(false);
   const [sourceImportError, setSourceImportError] = React.useState<string | null>(null);
   const [usage, setUsage] = React.useState<{ subscriptions: number; subscriptionLimit: number; yamlReady: number; yamlErrors: number; yamlFailures: Array<{ name: string; lastError: string | null; nextRetryAt: string | null }>; pendingImports: number; ruleCacheEntries: number } | null>(null);
+  const [authMeta, setAuthMeta] = React.useState<AuthModeMeta>({ cloudflareAccess: false, logoutUrl: null, email: null });
 
   React.useEffect(() => {
     void fetchUser();
@@ -25,8 +31,21 @@ export default function SettingsPage() {
 
   React.useEffect(() => {
     if (!user) return;
-    void fetch("/api/usage", { cache: "no-store" }).then((response) => response.ok ? response.json() : null)
-      .then((result) => setUsage(result)).catch(() => setUsage(null));
+    void fetch("/api/usage", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result) => setUsage(result))
+      .catch(() => setUsage(null));
+    void fetch("/api/auth/me", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result: { cloudflareAccess?: boolean; logoutUrl?: string; user?: { email?: string | null } | null } | null) => {
+        if (!result) return;
+        setAuthMeta({
+          cloudflareAccess: result.cloudflareAccess === true,
+          logoutUrl: typeof result.logoutUrl === "string" && result.logoutUrl ? result.logoutUrl : null,
+          email: typeof result.user?.email === "string" ? result.user.email : null,
+        });
+      })
+      .catch(() => undefined);
   }, [user]);
 
   React.useEffect(() => {
@@ -65,7 +84,7 @@ export default function SettingsPage() {
     await logout();
     // Clear the mounted authenticated page and its cached state after logout.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = "/login";
+    window.location.href = authMeta.logoutUrl || "/login";
   };
 
   const handleUnsafeSourceToggle = async (checked: boolean) => {
@@ -104,20 +123,40 @@ export default function SettingsPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <TotpSettings active={Boolean(user)} />
-        <PasswordSettings active={Boolean(user)} />
+        <CloudflareAccessCard
+          active={Boolean(user)}
+          cloudflareAccess={authMeta.cloudflareAccess}
+          email={authMeta.email}
+          logoutUrl={authMeta.logoutUrl}
+        />
         <ApiKeySettings active={Boolean(user)} />
-        {usage ? <Card>
-          <CardHeader><CardTitle className="text-base">免费额度观察</CardTitle></CardHeader>
-          <CardContent className="space-y-2 text-sm text-fg-70">
-            <p>订阅：{usage.subscriptions} / {usage.subscriptionLimit}</p>
-            <p>YAML 缓存就绪：{usage.yamlReady}；生成失败待重试：{usage.yamlErrors}</p>
-            {usage.yamlFailures.map((failure) => <p key={failure.name} className="text-amber-200">{failure.name}：{failure.lastError || "生成失败"}；下次重试 {failure.nextRetryAt || "待安排"}</p>)}
-            <p>导入排队：{usage.pendingImports}；规则缓存：{usage.ruleCacheEntries}</p>
-            <p className="text-fg-50">Cloudflare 每日请求数、Queue 操作数和 D1 读写数请在 Cloudflare 控制台查看。</p>
-            <a className="text-sky-300 underline" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">打开 Cloudflare 控制台</a>
-          </CardContent>
-        </Card> : null}
+        {usage ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">免费额度观察</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm text-fg-70">
+              <p>
+                订阅：{usage.subscriptions} / {usage.subscriptionLimit}
+              </p>
+              <p>
+                YAML 缓存就绪：{usage.yamlReady}；生成失败待重试：{usage.yamlErrors}
+              </p>
+              {usage.yamlFailures.map((failure) => (
+                <p key={failure.name} className="text-amber-200">
+                  {failure.name}：{failure.lastError || "生成失败"}；下次重试 {failure.nextRetryAt || "待安排"}
+                </p>
+              ))}
+              <p>
+                导入排队：{usage.pendingImports}；规则缓存：{usage.ruleCacheEntries}
+              </p>
+              <p className="text-fg-50">Cloudflare 每日请求数、Queue 操作数和 D1 读写数请在 Cloudflare 控制台查看。</p>
+              <a className="text-sky-300 underline" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">
+                打开 Cloudflare 控制台
+              </a>
+            </CardContent>
+          </Card>
+        ) : null}
         <Card>
           <CardHeader className="flex flex-row items-center gap-3 space-y-0">
             <div className="rounded-lg bg-indigo-500/20 p-2 text-indigo-300">
