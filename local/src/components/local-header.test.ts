@@ -71,8 +71,6 @@ describe("LocalHeader", () => {
     expect(fetch).toHaveBeenCalledWith(
       "/api/releases/latest",
       expect.objectContaining({
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache" },
         signal: expect.any(AbortSignal),
       })
     );

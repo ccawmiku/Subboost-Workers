@@ -3,6 +3,7 @@ import { compareStableVersions, parseStableVersion } from "@local/lib/release-ve
 import { GET } from "./route";
 
 const originalAppReleaseVersion = process.env.APP_RELEASE_VERSION;
+const originalReleasesApiUrl = process.env.RELEASES_API_URL;
 
 type LatestReleasePayload = {
   currentVersion: string;
@@ -27,6 +28,8 @@ describe("local latest release route", () => {
     vi.unstubAllGlobals();
     if (originalAppReleaseVersion === undefined) delete process.env.APP_RELEASE_VERSION;
     else process.env.APP_RELEASE_VERSION = originalAppReleaseVersion;
+    if (originalReleasesApiUrl === undefined) delete process.env.RELEASES_API_URL;
+    else process.env.RELEASES_API_URL = originalReleasesApiUrl;
   });
 
   it("reports an update when the latest stable GitHub release is newer", async () => {
@@ -36,7 +39,7 @@ describe("local latest release route", () => {
       vi.fn(async () =>
         releaseResponse({
           tag_name: "v2.3.21",
-          html_url: "https://github.com/ccawmiku/subboost-cf-private/releases/tag/v2.3.21",
+          html_url: "https://github.com/SubBoost/subboost/releases/tag/v2.3.21",
         })
       )
     );
@@ -45,15 +48,28 @@ describe("local latest release route", () => {
       currentVersion: "2.3.20",
       latestVersion: "2.3.21",
       latestTag: "v2.3.21",
-      releaseUrl: "https://github.com/ccawmiku/subboost-cf-private/releases/tag/v2.3.21",
+      releaseUrl: "https://github.com/SubBoost/subboost/releases/tag/v2.3.21",
       hasUpdate: true,
     });
     expect(fetch).toHaveBeenCalledWith(
-      "https://api.github.com/repos/ccawmiku/subboost-cf-personal/releases/latest",
+      "https://api.github.com/repos/SubBoost/subboost/releases/latest",
       expect.objectContaining({
         headers: expect.objectContaining({ Accept: "application/vnd.github+json" }),
       })
     );
+  });
+
+  it("allows overriding the release check URL only with an HTTPS URL", async () => {
+    process.env.APP_RELEASE_VERSION = "2.3.20";
+    process.env.RELEASES_API_URL = "https://mirror.example.test/releases/latest";
+    vi.stubGlobal("fetch", vi.fn(async () => releaseResponse({ tag_name: "v2.3.20" })));
+
+    await expect(readPayload()).resolves.toMatchObject({ hasUpdate: false });
+    expect(fetch).toHaveBeenLastCalledWith("https://mirror.example.test/releases/latest", expect.anything());
+
+    process.env.RELEASES_API_URL = "http://insecure.example.test/releases/latest";
+    await expect(readPayload()).resolves.toMatchObject({ hasUpdate: false });
+    expect(fetch).toHaveBeenLastCalledWith("https://api.github.com/repos/SubBoost/subboost/releases/latest", expect.anything());
   });
 
   it("hides the update badge when the current release is already latest", async () => {
@@ -63,7 +79,7 @@ describe("local latest release route", () => {
       vi.fn(async () =>
         releaseResponse({
           tag_name: "v2.3.21",
-          html_url: "https://github.com/ccawmiku/subboost-cf-private/releases/tag/v2.3.21",
+          html_url: "https://github.com/SubBoost/subboost/releases/tag/v2.3.21",
         })
       )
     );
@@ -91,7 +107,7 @@ describe("local latest release route", () => {
       currentVersion: "2.3.20",
       latestVersion: "2.3.21",
       latestTag: "v2.3.21",
-      releaseUrl: "https://github.com/ccawmiku/subboost-cf-private/releases/tag/v2.3.21",
+      releaseUrl: "https://github.com/SubBoost/subboost/releases/tag/v2.3.21",
       hasUpdate: true,
     });
   });
@@ -157,7 +173,7 @@ describe("local latest release route", () => {
       vi.fn(async () =>
         releaseResponse({
           tag_name: "v2.3.21-beta.1",
-          html_url: "https://github.com/ccawmiku/subboost-cf-private/releases/tag/v2.3.21-beta.1",
+          html_url: "https://github.com/SubBoost/subboost/releases/tag/v2.3.21-beta.1",
         })
       )
     );
