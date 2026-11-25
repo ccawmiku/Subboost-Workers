@@ -21,6 +21,22 @@ RESPONSE_HEADERS = (
 STATUS_MARKER = b"\nSUBBOOST_CURL_METADATA\n"
 
 
+def require_curl_version():
+    message = "Subscription relay requires curl and libcurl 8.4.0 or newer for download limits"
+    try:
+        version_output = subprocess.check_output(
+            ["curl", "-q", "--version"], stderr=subprocess.DEVNULL, timeout=3,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise SystemExit(message) from None
+
+    first_line = version_output.partition(b"\n")[0]
+    client = re.match(rb"curl (\d+)\.(\d+)\.(\d+)\b", first_line)
+    library = re.search(rb"\blibcurl/(\d+)\.(\d+)\.(\d+)\b", first_line)
+    if not all(version and tuple(map(int, version.groups())) >= (8, 4, 0) for version in (client, library)):
+        raise SystemExit(message)
+
+
 def curl(config, *options, timeout):
     return subprocess.run(
         ["curl", "-q", "--config", "-", "--silent", "--globoff", "--noproxy", "*",
@@ -147,6 +163,7 @@ class RelayHandler(BaseHTTPRequestHandler):
 
 
 def main(config_path):
+    require_curl_version()
     with open(config_path, encoding="utf-8") as stream:
         config = json.load(stream)
     secret = config["secret"]

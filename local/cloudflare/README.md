@@ -20,6 +20,8 @@
 
 OpenWrt 中转脚本位于 `router-relay/`。服务只监听回环地址，使用预登记的完整 HTTPS 网址和已校验的公网 IPv4 地址。调用只传网址的 SHA-256 摘要。上游响应限制为 512 KiB，每次请求最长 7 秒，拒绝重定向。供应商更换链接或 IP 后要更新路由器上的受保护登记。通过独立的 Access Service Auth 应用和仅接受该应用 JWT 的 Tunnel 公网主机名发布。恢复直拉可在订阅编辑页切回 Workers，再按需在设置页清除 Tunnel 配置。
 
+路由器需安装 curl 和 libcurl 8.4.0 或更新版本。中转服务启动时会检查版本，因为从 8.4.0 起，curl 才能在下载过程中对未知长度的响应执行大小限制。
+
 ## 配置边界
 
 - 订阅列表、详情、保存与重置链接接口默认根据实际 Request URL 的 origin 生成下载网址（亦可配置 `PUBLIC_SUBSCRIPTION_ORIGIN` 指定统一公开订阅域，无请求上下文的后台任务回退 `APP_URL`）。更换域名或挂载多域名均无需重置订阅 Token；在 Access Application 中保持各自定义域名的 `/api/subscriptions/*/config.yaml`（与 `/sub/*/config.yaml`）处于 Bypass 即可保持现有订阅链接兼容。
