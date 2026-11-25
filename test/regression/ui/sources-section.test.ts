@@ -201,6 +201,7 @@ vi.mock("@subboost/ui/product/converter/source-controls", () => ({
     mocks.addSourceMenus.push(props);
     return null;
   },
+  SourceFetchModeMenu: () => null,
   SourceStatusPopover: ({ source }: any) => source.parsed && source.nodeCount !== undefined
     ? React.createElement("span", null, `✓ ${source.nodeCount} 节点`)
     : null,

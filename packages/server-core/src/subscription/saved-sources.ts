@@ -12,6 +12,7 @@ export type SavedSource = {
   type: SavedSourceType;
   content: string;
   useProxyProviders?: boolean;
+  fetchMode?: "tunnel";
   userinfoUrl?: string;
   userinfoUserAgent?: string;
   subscriptionUserInfo?: SubscriptionUserInfo;
@@ -91,6 +92,7 @@ export function normalizeSavedSourcesForPersistence(
       type,
       content: type === "url" ? normalizeUrlContent(content) : content,
       ...(type === "url" && record.useProxyProviders === true ? { useProxyProviders: true } : {}),
+      ...(type === "url" && record.useProxyProviders !== true && record.fetchMode === "tunnel" ? { fetchMode: "tunnel" } : {}),
       ...(type === "url" && userinfoUrl ? { userinfoUrl: normalizeUrlContent(userinfoUrl) } : {}),
       ...(type === "url" && userinfoUserAgent ? { userinfoUserAgent } : {}),
       ...(subscriptionUserInfo ? { subscriptionUserInfo } : {}),

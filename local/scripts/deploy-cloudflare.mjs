@@ -6,6 +6,7 @@ import { checkCloudflareLive } from "./check-cloudflare-live.mjs";
 import { readJsoncFile } from "./read-jsonc.mjs";
 
 const localDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const vinextCli = fileURLToPath(new URL("./cli.js", import.meta.resolve("vinext")));
 const target = process.argv[2];
 const initial = process.argv.includes("--initial");
 if (!["staging", "production"].includes(target) || process.argv.some((arg, index) => index > 2 && arg !== "--initial")) {
@@ -61,7 +62,7 @@ if (existsSync(hiddenVars)) throw new Error("Hidden .dev.vars exists from an int
 const hadVars = existsSync(devVars);
 if (hadVars) renameSync(devVars, hiddenVars);
 try {
-  run(process.execPath, [path.join(localDir, "node_modules", "vinext", "dist", "cli.js"), "build"]);
+  run(process.execPath, [vinextCli, "build"]);
 } finally {
   if (hadVars) renameSync(hiddenVars, devVars);
 }

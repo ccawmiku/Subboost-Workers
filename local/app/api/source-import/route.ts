@@ -19,6 +19,7 @@ export async function POST(request: Request) {
 
     return startSourceImport(admin.id, {
       url: getStringField(body, "url"),
+      ...(getStringField(body, "fetchMode") === "tunnel" ? { fetchMode: "tunnel" } : {}),
       userinfoUrl: getStringField(body, "userinfoUrl") || undefined,
       userinfoUserAgent: getStringField(body, "userinfoUserAgent") || undefined,
     });

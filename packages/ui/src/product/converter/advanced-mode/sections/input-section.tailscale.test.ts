@@ -58,6 +58,7 @@ vi.mock("@subboost/ui/product/converter/source-controls", () => ({
     return null;
   },
   SourceStatusPopover: () => null,
+  SourceFetchModeMenu: () => null,
   SourceTypeChoices: () => null,
 }));
 vi.mock("../section-header", () => ({ SectionHeader: () => null }));

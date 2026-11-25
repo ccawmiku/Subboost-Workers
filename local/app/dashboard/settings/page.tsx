@@ -9,6 +9,7 @@ import { SwitchField } from "@subboost/ui/components/ui/switch-field";
 import { useUserStore } from "@subboost/ui/store/user-store";
 import { ApiKeySettings } from "@local/components/api-key-settings";
 import { CloudflareAccessCard } from "@local/components/cloudflare-access-card";
+import { SourceTunnelSettingsCard } from "@local/components/source-tunnel-settings-card";
 
 type AuthModeMeta = {
   cloudflareAccess: boolean;
@@ -130,6 +131,7 @@ export default function SettingsPage() {
           logoutUrl={authMeta.logoutUrl}
         />
         <ApiKeySettings active={Boolean(user)} />
+        {user && authMeta.cloudflareAccess && <SourceTunnelSettingsCard />}
         {usage ? (
           <Card>
             <CardHeader>

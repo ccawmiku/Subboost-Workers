@@ -3,6 +3,7 @@
 import { HomeSurface, type HomeSurfaceAdapter } from "@subboost/ui/product/home/home-surface";
 import { readJsonResponse, readSourceImportResponse } from "@subboost/ui/product/client-response";
 import { createRulesProductApi, type QuickTemplateDetail } from "@subboost/ui/product/api-adapter";
+import { toast } from "@subboost/ui/components/ui/toaster";
 import { LOCAL_AUTO_UPDATE_POLICY } from "@local/lib/auto-update-policy";
 
 type TemplateListResponse = {
@@ -81,11 +82,13 @@ const localHomeAdapter: HomeSurfaceAdapter = {
           response = await fetch(`/api/source-import?jobId=${encodeURIComponent(pending.jobId)}`, { cache: "no-store" });
         }
         if (response.status === 202) throw new Error("Source import is still processing. Try again shortly.");
-        if (queued && response.status === 403) {
+        if (queued && response.status === 403 && request.fetchMode !== "tunnel") {
           try {
-            return await fetchSourceDirectly(request.url);
+            const result = await fetchSourceDirectly(request.url);
+            toast({ title: "已通过浏览器读取", description: "Workers 返回 HTTP 403，本次由当前浏览器读取。" });
+            return result;
           } catch {
-            // Keep the server's structured 403 when the source disallows browser CORS.
+            toast({ title: "浏览器读取失败", description: "Workers 返回 HTTP 403，页面已尝试通过当前浏览器读取。", variant: "warning" });
           }
         }
         const data = await readSourceImportResponse(

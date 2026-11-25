@@ -1,9 +1,7 @@
-import { buildSourceImportParseResult } from "@subboost/server-core/subscription";
+import { buildSourceImportParseResult, type SourceImportRequest } from "@subboost/server-core/subscription";
 import { decryptJsonObject, encryptJson } from "../src/lib/crypto";
 import { apiError, json } from "../src/lib/http";
 import { getCloudflareEnv } from "./env";
-
-type SourceRequest = { url: string; userinfoUrl?: string; userinfoUserAgent?: string };
 
 type JobRow = {
   status: string;
@@ -12,7 +10,7 @@ type JobRow = {
   httpStatus: number | null;
 };
 
-export async function startSourceImport(ownerId: string, request: SourceRequest): Promise<Response> {
+export async function startSourceImport(ownerId: string, request: SourceImportRequest): Promise<Response> {
   const bindings = getCloudflareEnv();
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -51,7 +49,7 @@ export async function processSourceImportMessage(message: unknown): Promise<void
   `).bind(jobId).first<JobRow>();
   if (!job || job.status !== "pending") return;
   try {
-    const request = decryptJsonObject(job.encryptedRequest) as SourceRequest;
+    const request = decryptJsonObject(job.encryptedRequest) as SourceImportRequest;
     const { importSourceUrlDirect } = await import("./source-import");
     const result = await importSourceUrlDirect(request);
     const body = result.ok

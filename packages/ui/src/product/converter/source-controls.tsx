@@ -1,6 +1,6 @@
 "use client";
 
-import { HelpCircle, Menu, Plus } from "lucide-react";
+import { ChevronDown, HelpCircle, Menu, Plus } from "lucide-react";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { Button } from "@subboost/ui/components/ui/button";
 import { ChoiceChip, ChoiceGroup } from "@subboost/ui/components/ui/choice-group";
@@ -8,6 +8,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@subboost/ui/components/ui/dropdown-menu";
 import {
@@ -19,6 +21,7 @@ import {
 import { cn } from "@subboost/ui/lib/utils";
 import { getSubscriptionUserInfoDisplay } from "@subboost/ui/product/subscription/subscription-userinfo-display";
 import type { SourceType, SubscriptionSource } from "@subboost/ui/store/config-store";
+import { useUserStore } from "@subboost/ui/store/user-store";
 import { sourceTypeInfo } from "./source-type-info";
 
 const sourceTypes = Object.keys(sourceTypeInfo) as SourceType[];
@@ -59,6 +62,43 @@ export function SourceTypeChoices({
         );
       })}
     </ChoiceGroup>
+  );
+}
+
+export function SourceFetchModeMenu({
+  source,
+  onChange,
+}: {
+  source: SubscriptionSource;
+  onChange: (mode: SubscriptionSource["fetchMode"]) => void;
+}) {
+  const supported = useUserStore((state) => state.user?.tunnelSourceImport);
+  if (!supported || source.type !== "url" || source.useProxyProviders) return null;
+
+  const mode = source.fetchMode ?? "workers";
+  const label = mode === "tunnel" ? "Tunnel" : "Workers";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-auto gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs"
+          aria-label={`拉取方式：${label}`}
+          disabled={source.parsing}
+        >
+          {label}
+          <ChevronDown className="h-3 w-3" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuRadioGroup value={mode} onValueChange={(value) => onChange(value === "tunnel" ? "tunnel" : undefined)}>
+          <DropdownMenuRadioItem value="workers">Workers</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="tunnel">Tunnel</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

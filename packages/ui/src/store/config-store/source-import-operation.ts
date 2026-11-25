@@ -20,6 +20,7 @@ export function buildSourceImportFingerprint(source: SubscriptionSource): string
     typeof source.tag === "string" ? source.tag : null,
     typeof source.nameTemplate === "string" ? source.nameTemplate : null,
     source.useProxyProviders === true,
+    source.fetchMode ?? null,
     typeof source.userinfoUrl === "string" ? source.userinfoUrl : null,
     typeof source.userinfoUserAgent === "string" ? source.userinfoUserAgent : null,
   ]);
