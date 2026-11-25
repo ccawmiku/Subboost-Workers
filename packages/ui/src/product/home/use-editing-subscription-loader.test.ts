@@ -407,7 +407,7 @@ describe("useEditingSubscriptionLoader", () => {
     ]);
   });
 
-  it("restores per-source subscription info for one source among multiple saved sources", async () => {
+  it("restores saved fetch modes and subscription info per source", async () => {
     const options = makeOptions({
       loadSubscription: vi.fn(async () =>
         response(200, {
@@ -427,6 +427,7 @@ describe("useEditingSubscriptionLoader", () => {
                   id: "source-1",
                   type: "url",
                   content: "https://one.example/sub",
+                  fetchMode: "tunnel",
                   subscriptionUserInfo: { upload: 1024, download: 2048, total: 4096, expire: 1893456000 },
                 },
                 {
@@ -449,6 +450,7 @@ describe("useEditingSubscriptionLoader", () => {
         id: "source-1",
         type: "url",
         content: "https://one.example/sub",
+        fetchMode: "tunnel",
         subscriptionUserInfo: { upload: 1024, download: 2048, total: 4096, expire: 1893456000 },
       }),
       expect.objectContaining({
@@ -458,6 +460,7 @@ describe("useEditingSubscriptionLoader", () => {
       }),
     ]);
     const restoredSources = options.setStoreSources.mock.calls[0][0];
+    expect(restoredSources[1]).not.toHaveProperty("fetchMode");
     expect(restoredSources[1]).not.toHaveProperty("subscriptionUserInfo");
   });
 
