@@ -365,6 +365,7 @@ export function buildSubscriptionFetchCallbacks() {
     fetchUrlNodes: async (source: SavedSource) => {
       const imported = await importSourceUrlDirect({
         url: source.content,
+        ...(source.fetchMode === "tunnel" ? { fetchMode: "tunnel" } : {}),
         ...(source.userinfoUrl ? { userinfoUrl: source.userinfoUrl } : {}),
         ...(source.userinfoUserAgent ? { userinfoUserAgent: source.userinfoUserAgent } : {}),
       });

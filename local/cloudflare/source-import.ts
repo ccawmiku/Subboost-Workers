@@ -10,7 +10,9 @@ import {
 } from "@subboost/server-core/subscription";
 import { resolveHostnameByDoh } from "@subboost/server-core/subscription/doh-resolver";
 import { isPrivateOrReservedIp } from "@subboost/server-core/subscription/ssrf-ip";
+import type { SourceTunnelSettings } from "../src/lib/source-tunnel-settings";
 import { getCloudflareEnv } from "./env";
+import { getSourceTunnelSettings } from "./source-tunnel-settings";
 
 const MAX_REDIRECTS = 3;
 
@@ -94,6 +96,10 @@ async function fetchText(request: SourceImportTransportRequest, allowUnsafe: boo
         url = new URL(response.headers.get("location")!, url).toString();
         continue;
       }
+      if (response.headers.get("cf-mitigated") === "challenge") {
+        await response.body?.cancel();
+        return failure("订阅源返回 Cloudflare 验证页", response.status >= 400 ? response.status : 403);
+      }
       if (!response.ok) return failure(`HTTP ${response.status}`, response.status);
       const length = Number(response.headers.get("content-length") || "0");
       if (length > request.maxBytes) { await response.body?.cancel(); return failure("订阅响应过大", 413); }
@@ -104,6 +110,62 @@ async function fetchText(request: SourceImportTransportRequest, allowUnsafe: boo
     return failure("订阅重定向次数过多", 310);
   } catch (error) {
     return failure(error instanceof Error ? error.message : String(error));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchTextViaTunnel(
+  request: SourceImportTransportRequest,
+  settings: SourceTunnelSettings | null
+): Promise<SourceImportTransportResult> {
+  if (!settings) return failure("请先在账户设置中配置订阅源 Tunnel");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), request.timeoutMs);
+  try {
+    const parsed = new URL(request.url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+      return failure("Tunnel 仅支持 HTTPS 订阅源", undefined, true);
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(request.url));
+    const source = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const response = await fetch(settings.endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "CF-Access-Client-Id": settings.clientId,
+        "CF-Access-Client-Secret": settings.clientSecret,
+        "X-SubBoost-Relay-Token": settings.relaySecret,
+      },
+      body: JSON.stringify({ source, purpose: request.purpose, userAgent: request.userAgent }),
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (response.headers.get("x-subboost-relay") !== "1" || response.status === 401) {
+      await response.body?.cancel();
+      if (response.status === 401 || response.status === 403 || response.status === 302) {
+        return failure("Tunnel 鉴权失败，请检查账户设置中的凭据");
+      }
+      return failure("订阅源 Tunnel 不可用，请检查路由器和 Tunnel");
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 404) return failure("此订阅链接尚未在路由器上登记");
+      if (response.status === 413) return failure("Tunnel 订阅响应过大", 413);
+      if (response.status === 504) return failure("Tunnel 上游订阅请求超时", 504);
+      if (response.status === 403) return failure("Tunnel 上游订阅请求被拒绝", 403);
+      return failure("Tunnel 上游未返回有效订阅", response.status);
+    }
+    const length = Number(response.headers.get("content-length") || "0");
+    if (length > request.maxBytes) {
+      await response.body?.cancel();
+      return failure("Tunnel 订阅响应过大", 413);
+    }
+    const headers = Object.fromEntries(response.headers.entries());
+    const content = request.purpose === "userinfo" ? "" : await readLimited(response, request.maxBytes);
+    return { ok: true, content, headers, responseStatus: response.status };
+  } catch {
+    return failure(controller.signal.aborted ? "订阅源 Tunnel 请求超时" : "订阅源 Tunnel 请求失败");
   } finally {
     clearTimeout(timer);
   }
@@ -121,6 +183,14 @@ export async function fetchRuleContentDirect(url: string): Promise<SourceImportT
 }
 
 export async function importSourceUrlDirect(request: SourceImportRequest): Promise<SourceImportResult> {
+  if (request.fetchMode === "tunnel") {
+    const configured = await getSourceTunnelSettings();
+    const settings = configured && !(await validateTarget(configured.endpoint, false)) ? configured : null;
+    return importSubscriptionFromUrl(request, {
+      timeoutMs: 15000, maxBytes: 512 * 1024,
+      fetchText: (transportRequest) => fetchTextViaTunnel(transportRequest, settings),
+    });
+  }
   const allowUnsafe = await allowUnsafeSources();
   return importSubscriptionFromUrl(request, {
     timeoutMs: 15000, maxBytes: 512 * 1024,
@@ -128,15 +198,18 @@ export async function importSourceUrlDirect(request: SourceImportRequest): Promi
   });
 }
 
-export async function fetchSourceUserInfoHeadersDirect(source: { userinfoUrl?: string; userinfoUserAgent?: string }): Promise<Record<string, string> | undefined> {
+export async function fetchSourceUserInfoHeadersDirect(source: Pick<SourceImportRequest, "userinfoUrl" | "userinfoUserAgent" | "fetchMode">): Promise<Record<string, string> | undefined> {
   if (!source.userinfoUrl) return undefined;
-  const allowUnsafe = await allowUnsafeSources();
-  const result = await fetchText({
+  const request: SourceImportTransportRequest = {
     url: source.userinfoUrl,
     userAgent: source.userinfoUserAgent?.trim() || SUBSCRIPTION_IMPORT_USER_AGENTS[0],
     purpose: "userinfo",
     timeoutMs: 8000,
     maxBytes: 256 * 1024,
-  }, allowUnsafe);
+  };
+  const settings = source.fetchMode === "tunnel" ? await getSourceTunnelSettings() : null;
+  const result = source.fetchMode === "tunnel"
+    ? await fetchTextViaTunnel(request, settings && !(await validateTarget(settings.endpoint, false)) ? settings : null)
+    : await fetchText(request, await allowUnsafeSources());
   return result.ok ? result.headers : undefined;
 }

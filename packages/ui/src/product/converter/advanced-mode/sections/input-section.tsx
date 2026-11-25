@@ -7,7 +7,7 @@ import { Input } from "@subboost/ui/components/ui/input";
 import { Textarea } from "@subboost/ui/components/ui/textarea";
 import { cn } from "@subboost/ui/lib/utils";
 import { buildSourceDisplayLabel } from "@subboost/ui/product/converter/source-display-label";
-import { AddSourceMenu, SourceStatusPopover, SourceTypeChoices } from "@subboost/ui/product/converter/source-controls";
+import { AddSourceMenu, SourceFetchModeMenu, SourceStatusPopover, SourceTypeChoices } from "@subboost/ui/product/converter/source-controls";
 import { useSubscriptionSourcesController } from "@subboost/ui/product/converter/use-subscription-sources-controller";
 import { sourceTypeInfo } from "../constants";
 import { SectionHeader } from "../section-header";
@@ -83,6 +83,10 @@ export function InputSection({
                       {sourceDisplayLabel}
                     </span>
                     <SourceStatusPopover source={source} nodes={sourceNodes} />
+                    <SourceFetchModeMenu
+                      source={source}
+                      onChange={(fetchMode) => updateSourceMeta(source.id, { fetchMode, error: undefined, errorInfo: undefined })}
+                    />
                     {(source.errorInfo || source.error) && (
                       <SubscriptionImportErrorBadge errorInfo={source.errorInfo} errorMessage={source.error} />
                     )}

@@ -47,6 +47,19 @@ describe("normalizeSavedSourcesForPersistence", () => {
     ]);
   });
 
+  it("preserves Tunnel mode for server-fetched URL sources only", () => {
+    const content = "https://example.com/sub";
+    expect(normalizeSavedSourcesForPersistence([
+      { id: "tunnel", type: "url", content, fetchMode: "tunnel" },
+      { id: "default", type: "url", content },
+      { id: "provider", type: "url", content, fetchMode: "tunnel", useProxyProviders: true },
+    ])).toEqual([
+      { id: "tunnel", type: "url", content, fetchMode: "tunnel" },
+      { id: "default", type: "url", content },
+      { id: "provider", type: "url", content, useProxyProviders: true },
+    ]);
+  });
+
   it("creates fallback URL sources when no saved sources are valid", () => {
     expect(
       normalizeSavedSourcesForPersistence([{ id: "bad", type: "url", content: "   " }], {

@@ -250,6 +250,10 @@ export async function fetchRuleContentDirect(url: string): Promise<SourceImportT
 }
 
 export async function importSourceUrlDirect(request: SourceImportRequest): Promise<SourceImportResult> {
+  if (request.fetchMode === "tunnel") {
+    const message = "Tunnel 拉取仅适用于 Cloudflare Workers 版";
+    return { ok: false, error: message, errorInfo: createSubscriptionImportErrorInfo({ category: "security", message }) };
+  }
   const allowUnsafeSubscriptionSources = await getAllowUnsafeSubscriptionSources();
   return importSubscriptionFromUrl(request, {
     timeoutMs: DEFAULT_TIMEOUT_MS,

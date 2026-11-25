@@ -132,6 +132,28 @@ process.chdir(path.resolve(__dirname, "../.."));
       403
     );
 
+    const tunnelSettings = "/api/settings/source-tunnel";
+    const tunnelConfig = {
+      endpoint: "https://relay.example.test/fetch",
+      clientId: "test-client-id",
+      clientSecret: "test-service-secret",
+      relaySecret: "test-router-secret",
+    };
+    assert.equal((await call(tunnelSettings)).status, 401);
+    assert.equal((await call(tunnelSettings, "GET", undefined, serviceHeader)).status, 403);
+    assert.equal((await call(tunnelSettings, "PUT", tunnelConfig, userHeader)).status, 403);
+    assert.equal((await call(tunnelSettings, "PUT", { ...tunnelConfig, endpoint: "http://127.0.0.1" }, browserHeaders)).status, 400);
+    const tunnelSaved = await call(tunnelSettings, "PUT", tunnelConfig, browserHeaders);
+    assert.equal(tunnelSaved.status, 200);
+    assert.deepEqual(tunnelSaved.body, { endpoint: tunnelConfig.endpoint, configured: true });
+    const tunnelRead = await call(tunnelSettings, "GET", undefined, userHeader);
+    assert.deepEqual(tunnelRead.body, tunnelSaved.body);
+    assert.match(tunnelRead.headers.get("cache-control") ?? "", /\bno-store\b/);
+    const persisted = await db.prepare('SELECT "encryptedSettings" FROM "SourceTunnelSettings"').first();
+    assert.ok(!persisted.encryptedSettings.includes(tunnelConfig.clientSecret));
+    assert.ok(!persisted.encryptedSettings.includes(tunnelConfig.relaySecret));
+    assert.deepEqual((await call(tunnelSettings, "DELETE", undefined, browserHeaders)).body, { endpoint: null, configured: false });
+
     // 4. Create API Key & Subscription via Access header + same-origin cookie
     const keyInput = { name: "runtime AI", permission: "write", expiresInDays: 7 };
     assert.equal((await call("/api/settings/api-keys", "POST", keyInput, userHeader)).status, 403);

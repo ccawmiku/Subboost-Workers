@@ -1,10 +1,8 @@
-import { buildSourceImportParseResult } from "@subboost/server-core/subscription";
+import { buildSourceImportParseResult, type SourceImportRequest } from "@subboost/server-core/subscription";
 import { importSourceUrlDirect } from "./source-import";
 import { json } from "./http";
 
-type SourceRequest = { url: string; userinfoUrl?: string; userinfoUserAgent?: string };
-
-export async function startSourceImport(_ownerId: string, request: SourceRequest): Promise<Response> {
+export async function startSourceImport(_ownerId: string, request: SourceImportRequest): Promise<Response> {
   const result = await importSourceUrlDirect(request);
   if (!result.ok) {
     return json({

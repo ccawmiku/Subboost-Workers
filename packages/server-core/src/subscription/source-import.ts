@@ -37,6 +37,7 @@ export type SourceImportTransportResult = {
 
 export type SourceImportRequest = {
   url: string;
+  fetchMode?: "tunnel";
   userinfoUrl?: string;
   userinfoUserAgent?: string;
 };
