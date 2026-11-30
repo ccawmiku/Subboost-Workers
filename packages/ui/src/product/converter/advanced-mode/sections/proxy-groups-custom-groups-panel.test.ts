@@ -266,13 +266,13 @@ describe("ProxyGroupsCustomGroupsPanel", () => {
     const renameInput = mocks.captures.inputs.find((props: any) => props.autoFocus);
     renameInput.onChange({ target: { value: "Typed Rename" } });
     expect(setters[4]).toHaveBeenCalledWith("🧩 Typed Rename");
-    renameInput.onKeyDown({ key: "Enter" });
+    renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith("custom-1", {
       name: "🧩 Renamed",
       emoji: "🧩",
       description: "",
     });
-    renameInput.onKeyDown({ key: "Escape" });
+    renameInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect(setters[3]).toHaveBeenCalledWith(null);
 
     renderPanel({ 0: new Set(["custom-1"]), 6: "custom-1" });
@@ -429,7 +429,7 @@ describe("ProxyGroupsCustomGroupsPanel", () => {
     const { setters } = renderPanel({ 0: new Set(["custom-1"]), 3: "custom-1", 4: "🧩 Target", 5: "" });
 
     const renameInput = mocks.captures.inputs.find((props: any) => props.autoFocus);
-    renameInput.onKeyDown({ key: "Enter" });
+    renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "代理组名称已存在，请换一个名称。", variant: "warning" })
     );
@@ -472,7 +472,7 @@ describe("ProxyGroupsCustomGroupsPanel", () => {
     renderPanel({ 0: new Set(["custom-1"]), 3: "custom-1", 4: "   ", 5: "desc" });
 
     const renameInput = mocks.captures.inputs.find((props: any) => props.autoFocus);
-    renameInput.onKeyDown({ key: "Enter" });
+    renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
 
     expect(mocks.store.updateCustomProxyGroup).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
