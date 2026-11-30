@@ -186,8 +186,10 @@ describe("NodeManagementNodeList", () => {
 
     const listenerInput = inputs[0];
     listenerInput.props.onChange({ target: { value: "7002" } });
-    listenerInput.props.onKeyDown({ key: "Enter" });
-    listenerInput.props.onKeyDown({ key: "Escape" });
+    listenerInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false, keyCode: 229 } });
+    expect(props.commitListenerPort).not.toHaveBeenCalled();
+    listenerInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
+    listenerInput.props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     listenerInput.props.onBlur();
     expect(props.commitListenerPort).toHaveBeenCalledWith(alpha.name);
     expect(props.setListenerPortDrafts).toHaveBeenCalled();
@@ -195,8 +197,10 @@ describe("NodeManagementNodeList", () => {
 
     const orderInput = inputs[1];
     orderInput.props.onChange({ target: { value: "2" } });
-    orderInput.props.onKeyDown({ key: "Enter" });
-    orderInput.props.onKeyDown({ key: "Escape" });
+    orderInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } });
+    expect(props.setNodeOrder).not.toHaveBeenCalled();
+    orderInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
+    orderInput.props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     orderInput.props.onBlur();
     expect(props.setNodeOrder).toHaveBeenCalledWith(alpha.name, 2);
     expect(props.setOrderDrafts).toHaveBeenCalled();
@@ -223,11 +227,11 @@ describe("NodeManagementNodeList", () => {
     input!.props.onChange({ target: { value: "Gamma" } });
     expect(props.setEditNodeValue).toHaveBeenCalledWith("Gamma");
 
-    input!.props.onKeyDown({ key: "Enter" });
+    input!.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(props.renameNode).toHaveBeenCalledWith(alpha.name, "[HK] Gamma");
     expect(props.setEditingNodeName).toHaveBeenCalledWith(null);
 
-    input!.props.onKeyDown({ key: "Escape" });
+    input!.props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect(props.setEditingNodeName).toHaveBeenCalledWith(null);
 
     buttons.find((button) => button.props.label === "保存节点名称")?.props.onClick();
@@ -242,7 +246,7 @@ describe("NodeManagementNodeList", () => {
     const input = collectInputs(renderTree(props)).find((element) => element.props.autoFocus);
     expect(input).toBeDefined();
 
-    input!.props.onKeyDown({ key: "Enter" });
+    input!.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
 
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "无法重命名该节点" }));
     expect(props.renameNode).not.toHaveBeenCalled();

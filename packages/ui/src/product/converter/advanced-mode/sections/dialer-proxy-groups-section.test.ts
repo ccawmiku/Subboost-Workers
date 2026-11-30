@@ -322,7 +322,7 @@ describe("DialerProxyGroupsSection", () => {
     const customNameInput = mocks.captures.inputs.find((props: any) => props.placeholder === "自定义名称");
     customNameInput.onChange({ target: { value: "Typed" } });
     expect(setters[2]).toHaveBeenCalledWith({ emoji: "🧩", name: "Typed" });
-    customNameInput.onKeyDown({ key: "Enter" });
+    customNameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.addDialerProxyGroup).toHaveBeenCalledWith({
       name: "🧩 New Dialer",
       enabled: true,
@@ -395,7 +395,13 @@ describe("DialerProxyGroupsSection", () => {
     const renameInput = mocks.captures.inputs.find((props: any) => props.placeholder === "中转组名称");
     renameInput.onChange({ target: { value: "Typed Rename" } });
     expect(setters[4]).toHaveBeenCalledWith({ emoji: "🧩", name: "Typed Rename" });
-    renameInput.onKeyDown({ key: "Enter" });
+    renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } });
+    renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false, keyCode: 229 } });
+    renameInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: true } });
+    expect(mocks.store.updateDialerProxyGroup).not.toHaveBeenCalled();
+    expect(setters[3]).not.toHaveBeenCalled();
+
+    renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-a", { name: "🧩 Renamed" });
     expect(setters[3]).toHaveBeenCalledWith(null);
     expect(setters[4]).toHaveBeenCalledWith({ emoji: "🔗", name: "" });
@@ -410,7 +416,7 @@ describe("DialerProxyGroupsSection", () => {
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "代理组名称已存在，请换一个名称。", variant: "warning" }));
 
     renderSection({ 0: new Set(["g-a"]), 3: "g-a", 4: { emoji: "🧩", name: "" } });
-    mocks.captures.inputs.find((props: any) => props.placeholder === "中转组名称").onKeyDown({ key: "Escape" });
+    mocks.captures.inputs.find((props: any) => props.placeholder === "中转组名称").onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect(stateMock.setters[3]).toHaveBeenCalledWith(null);
   });
 

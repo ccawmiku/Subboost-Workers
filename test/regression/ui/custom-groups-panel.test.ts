@@ -268,7 +268,7 @@ describe("public ProxyGroupsCustomGroupsPanel extra branch coverage", () => {
     expect(Array.from(result.setters[0].mock.results.at(-1)?.value ?? [])).toEqual([]);
 
     result = renderPanel({ 3: "custom-1", 4: "   " });
-    mocks.captures.nameEditors.find((props: any) => props.autoFocus).onKeyDown({ key: "Enter" });
+    mocks.captures.nameEditors.find((props: any) => props.autoFocus).onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.updateCustomProxyGroup).not.toHaveBeenCalled();
 
     mocks.store.customProxyGroups = [{ id: "custom-1", name: "No Emoji", groupType: "select" }];

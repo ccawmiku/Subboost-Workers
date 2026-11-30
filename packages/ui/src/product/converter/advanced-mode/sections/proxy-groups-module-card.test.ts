@@ -178,8 +178,8 @@ describe("ProxyGroupsModuleCard", () => {
     const nameInput = mocks.inputs.find((input) => input.autoFocus);
     expect(nameInput).toEqual(expect.objectContaining({ value: "Gemini Draft", autoFocus: true }));
     nameInput.onChange({ target: { value: "New Name" } });
-    nameInput.onKeyDown({ key: "Enter" });
-    nameInput.onKeyDown({ key: "Escape" });
+    nameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
+    nameInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     mocks.buttons.at(-2).onClick();
     mocks.buttons.at(-1).onClick();
 
@@ -206,8 +206,8 @@ describe("ProxyGroupsModuleCard", () => {
       expect.objectContaining({ value: "Draft description" }),
     );
     descriptionInput.onChange({ target: { value: "Updated description" } });
-    descriptionInput.onKeyDown({ key: "Enter" });
-    descriptionInput.onKeyDown({ key: "Escape" });
+    descriptionInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
+    descriptionInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect(onChangeEditingDescription).toHaveBeenCalledWith("Updated description");
     expect(editingHandlers.onCommitEditing).toHaveBeenCalled();
     expect(editingHandlers.onCancelEditing).toHaveBeenCalled();

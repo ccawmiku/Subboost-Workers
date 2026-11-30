@@ -279,6 +279,7 @@ export function RulesManagementSection({
                           });
                         }}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                           if (e.key === "Escape") {
                             setOrderDrafts((prev) => {
                               const { [entry.key]: _removed, ...rest } = prev;

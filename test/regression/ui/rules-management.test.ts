@@ -141,7 +141,7 @@ describe("public RulesManagementSection extra branches", () => {
 
     orderInputs[0].props.onChange({ target: { value: "2" } });
     orderInputs[0].props.onBlur();
-    orderInputs[0].props.onKeyDown({ key: "Enter" });
+    orderInputs[0].props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.setRuleOrder).not.toHaveBeenCalled();
 
     upButtons[0].props.onClick();
@@ -154,7 +154,7 @@ describe("public RulesManagementSection extra branches", () => {
     stateMock.value = { "custom:one": "bad", "special:match": "1" };
     const invalidTree = renderSection();
     const invalidInput = collectElements(invalidTree, (element) => (element.props as any).title === "最终规则行号（1=最前）")[1];
-    invalidInput.props.onKeyDown({ key: "Enter" });
+    invalidInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     invalidInput.props.onBlur();
     expect(mocks.store.setRuleOrder).not.toHaveBeenCalled();
 

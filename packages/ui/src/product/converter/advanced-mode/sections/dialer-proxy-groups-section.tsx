@@ -301,6 +301,7 @@ export function DialerProxyGroupsSection({
                     onChange={setEditingDialerGroupDraft}
                     namePlaceholder="中转组名称"
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                       if (e.key === "Enter") commitRename();
                       if (e.key === "Escape") cancelRename();
                     }}
@@ -644,6 +645,7 @@ export function DialerProxyGroupsSection({
                       onChange={setCustomDialerDraft}
                       namePlaceholder="自定义名称"
                       onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                         const nextName = buildProxyGroupName(customDialerDraft);
                         if (e.key === "Enter" && nextName) {
                           handleAddDialerGroup(nextName);

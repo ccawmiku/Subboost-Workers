@@ -392,7 +392,7 @@ describe("RulesManagementSection", () => {
     expect(stateMock.value["custom:one"]).toBe("2");
 
     stateMock.value = { "custom:one": "1" };
-    orderInputs[1].props.onKeyDown({ key: "Enter" });
+    orderInputs[1].props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(mocks.store.setRuleOrder).toHaveBeenCalledWith(["custom:one", "module:geo"]);
     expect(stateMock.value).toEqual({});
 
@@ -401,7 +401,7 @@ describe("RulesManagementSection", () => {
     expect(mocks.store.setRuleOrder).toHaveBeenCalledWith(["custom:one", "module:geo"]);
 
     stateMock.value = { "custom:one": "1" };
-    orderInputs[1].props.onKeyDown({ key: "Escape" });
+    orderInputs[1].props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect(stateMock.value).toEqual({});
 
     upButtons[1].props.onClick();
@@ -416,7 +416,7 @@ describe("RulesManagementSection", () => {
     const downButtons = collectElements(tree, (element) => element.props.label === "下移规则");
 
     stateMock.value = { "custom:one": "1" };
-    orderInputs[1].props.onKeyDown({ key: "Enter" });
+    orderInputs[1].props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     upButtons[1].props.onClick();
     downButtons[1].props.onClick();
 
