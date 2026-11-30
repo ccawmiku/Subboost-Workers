@@ -186,6 +186,8 @@ describe("NodeManagementNodeList", () => {
 
     const listenerInput = inputs[0];
     listenerInput.props.onChange({ target: { value: "7002" } });
+    listenerInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false, keyCode: 229 } });
+    expect(props.commitListenerPort).not.toHaveBeenCalled();
     listenerInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     listenerInput.props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     listenerInput.props.onBlur();
@@ -195,6 +197,8 @@ describe("NodeManagementNodeList", () => {
 
     const orderInput = inputs[1];
     orderInput.props.onChange({ target: { value: "2" } });
+    orderInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } });
+    expect(props.setNodeOrder).not.toHaveBeenCalled();
     orderInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     orderInput.props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     orderInput.props.onBlur();

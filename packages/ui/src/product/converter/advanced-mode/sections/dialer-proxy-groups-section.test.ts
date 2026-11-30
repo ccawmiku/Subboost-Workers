@@ -396,6 +396,7 @@ describe("DialerProxyGroupsSection", () => {
     renameInput.onChange({ target: { value: "Typed Rename" } });
     expect(setters[4]).toHaveBeenCalledWith({ emoji: "🧩", name: "Typed Rename" });
     renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } });
+    renameInput.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false, keyCode: 229 } });
     renameInput.onKeyDown({ key: "Escape", nativeEvent: { isComposing: true } });
     expect(mocks.store.updateDialerProxyGroup).not.toHaveBeenCalled();
     expect(setters[3]).not.toHaveBeenCalled();

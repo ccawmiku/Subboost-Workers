@@ -119,7 +119,7 @@ describe("public NodeManagementNodeList extra branches", () => {
   it("covers empty rename guard and plain-name rename without a tag", () => {
     const emptyProps = makeProps({ editingNodeName: plainNode.name, editNodeValue: "   " });
     const emptyInput = collectInputs(NodeManagementNodeList(emptyProps)).find((element) => element.props.autoFocus);
-    emptyInput!.props.onKeyDown({ key: "Enter" });
+    emptyInput!.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     expect(emptyProps.renameNode).not.toHaveBeenCalled();
     expect(emptyProps.setEditingNodeName).toHaveBeenCalledWith(null);
 
@@ -139,12 +139,12 @@ describe("public NodeManagementNodeList extra branches", () => {
     const listenerInput = inputs[0];
     expect(listenerInput.props.value).toBe("");
     listenerInput.props.onChange({ target: { value: "7890" } });
-    listenerInput.props.onKeyDown({ key: "Escape" });
+    listenerInput.props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false } });
     expect((props.setListenerPortErrors as any).mock.results.at(-1)?.value).toEqual({});
 
     const orderInput = inputs[1];
     expect(orderInput.props.value).toBe("1");
-    orderInput.props.onKeyDown({ key: "Enter" });
+    orderInput.props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false } });
     orderInput.props.onBlur();
     expect(props.setNodeOrder).not.toHaveBeenCalled();
 

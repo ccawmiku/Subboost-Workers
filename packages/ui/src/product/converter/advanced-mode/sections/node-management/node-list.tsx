@@ -135,7 +135,7 @@ export function NodeManagementNodeList({
                           value={editNodeValue}
                           onChange={(e) => setEditNodeValue(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.nativeEvent.isComposing) return;
+                            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                             if (e.key === "Enter") {
                               commitRename();
                               setEditingNodeName(null);
@@ -213,7 +213,7 @@ export function NodeManagementNodeList({
                                 });
                               }}
                               onKeyDown={(e) => {
-                                if (e.nativeEvent.isComposing) return;
+                                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                                 if (e.key === "Enter") commitListenerPort(node.name);
                                 if (e.key === "Escape") {
                                   setListenerPortDrafts((prev) => {
@@ -249,7 +249,7 @@ export function NodeManagementNodeList({
                             }
                             onChange={(e) => setOrderDrafts((prev) => ({ ...prev, [node.name]: e.target.value }))}
                             onKeyDown={(e) => {
-                              if (e.nativeEvent.isComposing) return;
+                              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                               if (e.key === "Enter") {
                                 const val = parseInt(orderDrafts[node.name] ?? "", 10);
                                 if (Number.isFinite(val)) setNodeOrder(node.name, val);
