@@ -9,9 +9,10 @@
 - [x] 复用 Settings 和原有组件的桌面及移动管理页。
 - [x] 迁移私有旧配置和 KV、保留采集状态、并行核对及回滚。
 - [x] API、Access、部署及免费额度文档。
-- [ ] Worker、D1、原版回归、迁移、Playwright、类型、Lint 和构建。
-  - 本地 Playwright、Mihomo、迁移、两种构建和类型检查通过。全量覆盖率最终复跑中。
-- [ ] 本地提交，权限允许时向个人仓库当前分支创建 PR。
+- [x] Worker、D1、原版回归、迁移、Playwright、类型、Lint 和构建。
+  - Vitest 387 个文件、3,172 项通过，行覆盖率 98.33%，分支覆盖率 96.32%。本地 Playwright 5 项、迁移 Python 7 项、旧 Worker 15 项和旧采集器与部署脚本 19 项通过。Next.js 与 Vinext 构建、Wrangler dry-run、类型、Lint 及 npm audit 通过。
+- [x] 保存独立开发分支与本地提交。
+- [ ] 记录向个人仓库 `cloudflare-free` 提交 PR 的结果。
 
 ## 调研基准与约束
 
