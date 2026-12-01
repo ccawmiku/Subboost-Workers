@@ -52,7 +52,7 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"], defaultBrowserType: "chromium" } },
+    { name: "mobile", testIgnore: "**/information-migration.spec.ts", use: { ...devices["Pixel 7"], defaultBrowserType: "chromium" } },
   ],
   webServer: {
     command: "node local/scripts/start-cloudflare-e2e.mjs",

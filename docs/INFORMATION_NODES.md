@@ -126,11 +126,21 @@ console.log(result);
 | 在已有 1 个节点时上报 20 个新节点 | 4 | 87 | 63 |
 | 读取 21 个节点的 Provider | 1 | 45 | 0 |
 
-截至 2026-12-01，官方免费计划列出 Workers 每日 100,000 请求及 HTTP 每请求 10 ms CPU，D1 每日 500 万行读取、10 万行写入，单库 500 MB，共 5 GB，单次调用 50 个 D1 查询；Queues 每日 10,000 个标准操作。使用本地 Wrangler、Workerd 和 D1 验证了跨来源、聚合及多节点刷新路径。生产 CPU、行扫描、账单和边缘 Access 规则以隔离 staging 的仪表板观测为准。额度和产品策略可调整。 [Workers](https://developers.cloudflare.com/workers/platform/limits/) · [D1 限制](https://developers.cloudflare.com/d1/platform/limits/) · [D1 定价](https://developers.cloudflare.com/d1/platform/pricing/) · [Queues](https://developers.cloudflare.com/queues/platform/pricing/)
+截至 2026-12-01，官方免费计划列出 Workers 每日 100,000 请求及 HTTP 每请求 10 ms CPU，D1 每日 500 万行读取、10 万行写入，单库 500 MB，共 5 GB，单次调用 50 个 D1 查询；Queues 每日 10,000 个标准操作。使用本地 Wrangler、Workerd 和 D1 验证了跨来源、聚合及多节点刷新路径。Wrangler dry-run 的压缩 Worker 为 2,470.19 KiB，含 63 个静态资源。本地模拟的 CPU、行扫描、账单和边缘 Access 规则无法代替 staging 仪表板的结果。额度和产品策略可调整。 [Workers](https://developers.cloudflare.com/workers/platform/limits/) · [D1 限制](https://developers.cloudflare.com/d1/platform/limits/) · [D1 定价](https://developers.cloudflare.com/d1/platform/pricing/) · [Queues](https://developers.cloudflare.com/queues/platform/pricing/)
 
 ## 安装、升级与 Cloudflare Access
 
 沿用现有 [Cloudflare 部署流程](CLOUDFLARE_DEPLOY.md)，将 `local/wrangler.example.jsonc` 配成隔离的 staging Worker、D1、Queue，设置 `APP_URL` 为实际管理入口的 HTTPS origin。若订阅读取使用另一域名，配置 `PUBLIC_SUBSCRIPTION_ORIGIN`。两个 origin 都指向此实例，内部导入和刷新按这两个精确 origin 匹配，复用同一个渲染器，避开 Worker 同区自调用限制。其他同实例普通成品订阅链接不能作为输入，以免递归刷新。生产升级前用原有加密备份和恢复验证流程，沿用部署脚本自动应用迁移。
+
+先在隔离的 staging 中执行已配置的部署脚本。首次部署按原指南准备 staging Secrets 和空 D1。以下是已有 staging 的升级命令。
+
+```bash
+npm ci
+(cd local && node scripts/deploy-cloudflare.mjs staging)
+(cd local && node scripts/smoke-cloudflare.mjs staging "$SUBBOOST_STAGING_ORIGIN")
+```
+
+按本页配置 Access 后，用模拟来源上报，生成链接并在 staging 的普通订阅中刷新。核对策略组引用、无登录下载和边缘使用量。正式升级按原指南将同一版本用于现有 production 配置，部署脚本先备份再应用 D1 迁移。GitHub Actions 的 `subboost-cloudflare` 产物包含构建后的 Worker、静态资源、迁移 SQL、配置示例、迁移程序和许可文件。构建中保留界面源码入口，发布时可用 `NEXT_PUBLIC_SOURCE_REPOSITORY_URL` 指向对应版本源码。
 
 在原有 Access 管理应用中保留登录及管理员白名单，保护 `/dashboard/information-nodes` 和 `/api/information/admin/*`。给报告与公开读取分别建路径更具体的自托管应用并启用 Bypass 策略。若订阅读取域名独立，只在该域放行订阅路径。保留现有普通订阅的 Access 例外。
 
