@@ -12,7 +12,7 @@
 - [x] Worker、D1、原版回归、迁移、Playwright、类型、Lint 和构建。
   - Vitest 387 个文件、3,172 项通过，行覆盖率 98.33%，分支覆盖率 96.32%。本地 Playwright 5 项、迁移 Python 7 项、旧 Worker 15 项和旧采集器与部署脚本 19 项通过。Next.js 与 Vinext 构建、Wrangler dry-run、类型、Lint 及 npm audit 通过。
 - [x] 保存独立开发分支与本地提交。
-- [ ] 记录向个人仓库 `cloudflare-free` 提交 PR 的结果。
+- [x] 向个人仓库 `cloudflare-free` 提交 [PR #27](https://github.com/ccawmiku/Subboost-Workers/pull/27)。
 
 ## 调研基准与约束
 
