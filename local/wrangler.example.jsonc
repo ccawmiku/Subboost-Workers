@@ -21,7 +21,10 @@
     }
   },
   "vars": {
+    // Use the actual origin so background tasks can resolve local information feeds.
     "APP_URL": "https://subboost-my-instance.YOUR-SUBDOMAIN.workers.dev",
+    // Optional when public subscriptions are served from a second host on this Worker.
+    // "PUBLIC_SUBSCRIPTION_ORIGIN": "https://subscriptions.example.com",
     "CF_ACCESS_TEAM_DOMAIN": "https://YOUR-TEAM.cloudflareaccess.com",
     "CF_ACCESS_AUD": "REPLACE_WITH_ACCESS_APP_AUD",
     "CF_ACCESS_ALLOWED_EMAILS": "owner@example.com"

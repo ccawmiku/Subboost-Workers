@@ -1,5 +1,7 @@
 # Cloudflare 个人版
 
+信息节点的 Access 路径和部署验证见 [信息节点指南](../docs/INFORMATION_NODES.md)。
+
 此版本运行在一个 Cloudflare Worker、一个 D1 数据库和一个 Queue 上，并通过 Cloudflare Access（Zero Trust）接管管理身份验证。每条订阅最多 100 个节点，个人实例最多 20 条订阅，每条最多 10 个来源。保存配置的请求最大 1 MiB，导入的单个来源最大 512 KiB。自动任务每 5 分钟检查一次；实际刷新间隔由订阅设置决定。
 
 首次安装请从 [公开部署指南](../docs/CLOUDFLARE_DEPLOY.md) 开始。下文是已有实例的运维备注。

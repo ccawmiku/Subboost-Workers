@@ -373,6 +373,7 @@ export function buildSubscriptionFetchCallbacks() {
         return {
           ok: true,
           nodes: imported.parsedNodes,
+          ...(imported.authoritativeEmpty ? { authoritativeEmpty: true as const } : {}),
           errors: imported.parseErrors,
           headers: imported.headers,
         };

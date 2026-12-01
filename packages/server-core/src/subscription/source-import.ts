@@ -27,6 +27,8 @@ export type SourceImportTransportRequest = {
 
 export type SourceImportTransportResult = {
   ok: boolean;
+  /** A verified local information subscription explicitly returned no nodes. */
+  authoritativeEmpty?: true;
   content?: string;
   headers?: Record<string, string>;
   error?: string;
@@ -44,6 +46,7 @@ export type SourceImportRequest = {
 
 export type SourceImportSuccess = {
   ok: true;
+  authoritativeEmpty?: true;
   content: string;
   headers: Record<string, string>;
   parsedNodes: ParsedNode[];
@@ -81,6 +84,7 @@ type ParsedAttempt =
       content: string;
       headers: Record<string, string>;
       parsed: ParseResult;
+      authoritativeEmpty?: true;
     }
   | {
       ok: false;
@@ -101,7 +105,7 @@ function createErrorInfo(message: string, httpStatus?: number): SubscriptionImpo
 }
 
 function isUsableParsedAttempt(attempt: ParsedAttempt): attempt is Extract<ParsedAttempt, { ok: true }> {
-  return attempt.ok && hasUsableSubscriptionSnapshot(attempt.parsed);
+  return attempt.ok && (attempt.authoritativeEmpty === true || hasUsableSubscriptionSnapshot(attempt.parsed));
 }
 
 function toFailure(attempt: ParsedAttempt | null, fallback = "获取 url 失败"): SourceImportFailure {
@@ -200,7 +204,8 @@ async function fetchAndParseWithUserAgent(
     userAgent,
     content: response.content,
     headers: normalizeHeaders(response.headers),
-    parsed: parseSubscription(response.content),
+    parsed: response.authoritativeEmpty ? { nodes: [], errors: [], totalParsed: 0, totalFailed: 0 } : parseSubscription(response.content),
+    ...(response.authoritativeEmpty ? { authoritativeEmpty: true } : {}),
   };
 }
 
@@ -290,6 +295,7 @@ export async function importSubscriptionFromUrl(
 
   return {
     ok: true,
+    ...(best.authoritativeEmpty ? { authoritativeEmpty: true } : {}),
     content: best.content,
     headers: { ...best.headers, ...supplementalHeaders },
     parsedNodes: best.parsed.nodes,

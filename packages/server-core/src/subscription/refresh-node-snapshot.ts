@@ -29,6 +29,7 @@ import { normalizeSavedSourcesForPersistence, type SavedSource, type SavedSource
 
 type UrlNodeFetchResult = {
   ok: boolean;
+  authoritativeEmpty?: true;
   nodes: ParsedNode[];
   errors?: string[];
   headers?: Record<string, string>;
@@ -75,6 +76,7 @@ export type RefreshNodeSnapshotResult = {
   detachedSourceCount: number;
   failedSourceCount: number;
   failedSources: RefreshNodeSnapshotFailedSource[];
+  authoritativeEmpty?: true;
 };
 
 function getDeletedNodeNames(config: Record<string, unknown>): string[] {
@@ -144,6 +146,7 @@ export async function refreshNodeSnapshot(
   let failedSourceCount = 0;
   const failedSources: RefreshNodeSnapshotFailedSource[] = [];
   let renameMap = new Map<string, string>();
+  let authoritativeEmpty = false;
 
   const recordFailedSource = (
     source: SavedSource,
@@ -242,7 +245,7 @@ export async function refreshNodeSnapshot(
         mergeSubscriptionUserInfo(subscriptionInfo, resolvedUserInfo);
       }
 
-      if (!fetched.ok || fetched.nodes.length === 0) {
+      if (!fetched.ok || (fetched.nodes.length === 0 && !fetched.authoritativeEmpty)) {
         const errorInfo = fetched.errorInfo ?? null;
         const firstParseError =
           Array.isArray(fetched.errors) && typeof fetched.errors[0] === "string"
@@ -261,6 +264,7 @@ export async function refreshNodeSnapshot(
         });
         continue;
       }
+      if (fetched.authoritativeEmpty && fetched.nodes.length === 0) authoritativeEmpty = true;
       updateSourceSubscriptionInfo(source.id, resolvedUserInfo);
 
       const parsedNodes = prepareSourceParsedNodes(fetched.nodes, {
@@ -282,7 +286,7 @@ export async function refreshNodeSnapshot(
         deletedNodes,
       });
 
-      renameMap = composeNodeNameRenameMaps(renameMap, merged.renameMap);
+      renameMap = composeNodeNameRenameMaps(renameMap, merged.renameMap, { simultaneous: true });
       currentNodes = merged.nodes;
       usedUrlFetch = true;
       refreshedSourceCount += 1;
@@ -317,7 +321,7 @@ export async function refreshNodeSnapshot(
         deletedNodes,
       });
 
-      renameMap = composeNodeNameRenameMaps(renameMap, merged.renameMap);
+      renameMap = composeNodeNameRenameMaps(renameMap, merged.renameMap, { simultaneous: true });
       currentNodes = merged.nodes;
       refreshedSourceCount += 1;
       refreshedStaticSourceCount += 1;
@@ -371,5 +375,6 @@ export async function refreshNodeSnapshot(
     detachedSourceCount,
     failedSourceCount,
     failedSources,
+    ...(authoritativeEmpty ? { authoritativeEmpty: true } : {}),
   };
 }

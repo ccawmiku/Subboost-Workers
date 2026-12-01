@@ -53,7 +53,8 @@ export async function processSourceImportMessage(message: unknown): Promise<void
     const { importSourceUrlDirect } = await import("./source-import");
     const result = await importSourceUrlDirect(request);
     const body = result.ok
-      ? { content: result.content, headers: result.headers, parseResult: buildSourceImportParseResult(result) }
+      ? { content: result.content, headers: result.headers, parseResult: buildSourceImportParseResult(result),
+          ...(result.authoritativeEmpty ? { authoritativeEmpty: true } : {}) }
       : {
           error: result.error,
           code: result.errorInfo.category === "format" ? "BAD_REQUEST" : "INTERNAL_ERROR",

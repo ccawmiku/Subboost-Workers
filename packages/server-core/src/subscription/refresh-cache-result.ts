@@ -80,7 +80,8 @@ export function prepareRefreshCacheResult(params: {
     };
   }
 
-  if (nodeNameFilterResult.effectiveCount === 0 && !hasProxyProviders) {
+  const intentionallyEmpty = params.snapshot.authoritativeEmpty && params.snapshot.nodes.length === 0 && !hasProxyProviders;
+  if (nodeNameFilterResult.effectiveCount === 0 && !hasProxyProviders && !intentionallyEmpty) {
     return {
       ok: false,
       reason: "empty_result",
@@ -99,7 +100,7 @@ export function prepareRefreshCacheResult(params: {
     }
   );
 
-  const generatedYaml = generateClashYaml(
+  const generatedYaml = intentionallyEmpty ? 'proxies: []\nrules: ["MATCH,REJECT"]\n' : generateClashYaml(
     buildGenerateOptionsFromConfig(refreshedConfig, {
       nodes: params.snapshot.nodes,
       proxyProviders,
