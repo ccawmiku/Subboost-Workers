@@ -22,7 +22,8 @@
     "local:db:generate": "npm --prefix local run db:generate",
     "local:lint": "npm --prefix local run lint",
     "local:typecheck": "npm --prefix local run typecheck",
-    "local:build": "npm --prefix local run build"
+    "local:build": "npm --prefix local run build",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -59,6 +60,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
@@ -84,7 +86,8 @@
     "sharp": "0.35.5",
     "valibot": "1.5.0",
     "braces": "$braces",
-    "fflate": "0.8.3"
+    "fflate": "0.8.3",
+    "ws": "8.23.1"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,

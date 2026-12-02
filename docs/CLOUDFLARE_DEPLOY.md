@@ -1,5 +1,7 @@
 # Cloudflare 部署指南
 
+信息节点的安装、机器鉴权与旧服务迁移见 [信息节点指南](INFORMATION_NODES.md)。
+
 [English](CLOUDFLARE_DEPLOY.en.md)
 
 本指南部署你自己的 SubBoost CF Personal。每个实例使用一个 Worker、一个 D1 数据库和一个 Queue，并由 Cloudflare Access（Zero Trust）接管管理后台登录鉴权。仓库不包含任何现成账号、数据库或订阅。下面的命令在 PowerShell 中运行；macOS/Linux 用户将 `Copy-Item` 换成 `cp` 即可。

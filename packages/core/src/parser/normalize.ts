@@ -1,5 +1,6 @@
 import { buildNodeContentKey } from "@subboost/core/node-identity";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
+import { getInformationNodeId } from "@subboost/core/subscription/information-node";
 import type { ParsedNode, ParseResult } from "@subboost/core/types/node";
 import { canonicalizeParsedNode } from "./canonical-fields";
 import { boundSubscriptionError, MAX_SUBSCRIPTION_ERRORS, SubscriptionParseLimitError } from "./limits";
@@ -51,7 +52,7 @@ export function dedupeParsedNodes(nodes: ParsedNode[]): {
   const deduped: ParsedNode[] = [];
 
   for (const node of nodes) {
-    const key = isSubscriptionInfoNodeName(node.name)
+    const key = !getInformationNodeId(node) && isSubscriptionInfoNodeName(node.name)
       ? `${node.name.trim()}\u0000${buildNodeContentKey(node)}`
       : buildNodeContentKey(node);
     if (seen.has(key)) continue;

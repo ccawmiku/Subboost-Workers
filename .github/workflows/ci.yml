@@ -8,6 +8,9 @@ on:
       - dev
       - cloudflare-free
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -19,8 +22,48 @@ jobs:
       - run: npm ci
       - run: npm audit
       - run: npm run lint
+      - run: npx eslint playwright.config.mjs test/e2e --max-warnings=0
+      - name: Install pinned Mihomo for local connection tests
+        run: |
+          mkdir -p .tmp
+          curl --fail --location --retry 3 --output .tmp/mihomo.gz \
+            https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz
+          echo '2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06  .tmp/mihomo.gz' | sha256sum --check
+          gzip -dc .tmp/mihomo.gz > .tmp/mihomo
+          chmod +x .tmp/mihomo
       - run: npm run test:coverage
+        env:
+          SUBBOOST_MIHOMO_PATH: ${{ github.workspace }}/.tmp/mihomo
+      - name: Test legacy traffic migration
+        run: python3 -m unittest discover -s local/scripts/information-migration -p 'test_*.py'
       - run: npm run check:local-app
       - run: npm --workspace @subboost/local run cf:typecheck
       - run: npm --workspace @subboost/local run build:vinext
       - run: node local/scripts/verify-subscription-api.cjs
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Test desktop and mobile against local Workers and D1
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cloudflare-browser-results
+          path: .tmp/playwright
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - name: Package and verify Cloudflare build
+        run: |
+          tar --exclude='__pycache__' --exclude='*.pyc' --exclude='e2e-*.json' -czf .tmp/subboost-cloudflare.tgz \
+            LICENSE NOTICE.md docs/THIRD_PARTY_NOTICES.md docs/CLOUDFLARE_DEPLOY.md docs/INFORMATION_*.md \
+            local/dist/client local/dist/server local/cloudflare/migrations local/wrangler.example.jsonc \
+            local/scripts/information-migration
+          tar -tzf .tmp/subboost-cloudflare.tgz \
+            local/dist/server/index.js local/dist/server/wrangler.json \
+            local/dist/client/vinext-client-entry-manifest.json \
+            local/cloudflare/migrations/0013_information_nodes.sql
+          tar -dzf .tmp/subboost-cloudflare.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: subboost-cloudflare
+          path: .tmp/subboost-cloudflare.tgz
+          if-no-files-found: error

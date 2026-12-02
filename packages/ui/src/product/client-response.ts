@@ -13,6 +13,7 @@ export type SourceImportApiResponse = ClientApiErrorResponse & {
   content?: string;
   headers?: Record<string, string>;
   parseResult?: ParseResult;
+  authoritativeEmpty?: true;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

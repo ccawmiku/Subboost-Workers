@@ -1,4 +1,5 @@
 import type { ParsedNode } from "@subboost/core/types/node";
+import { getInformationNodeId } from "./subscription/information-node";
 
 export interface NodeContentKeyOptions {
   ignoreServer?: boolean;
@@ -41,6 +42,8 @@ export function buildNodeContentKey(
   node: ParsedNode,
   opts?: NodeContentKeyOptions
 ): string {
+  const informationId = getInformationNodeId(node);
+  if (informationId) return `information:${informationId}`;
   const record = node as unknown as Record<string, unknown>;
   const filtered = Object.fromEntries(
     Object.entries(record).filter(([key]) => {
@@ -59,5 +62,6 @@ export function buildNodeContentKey(
 }
 
 export function buildScopedNodeIdentityKey(scope: string, node: ParsedNode): string {
+  if (getInformationNodeId(node)) return buildNodeContentKey(node);
   return `${scope.trim()}\u0000${buildNodeContentKey(node)}`;
 }

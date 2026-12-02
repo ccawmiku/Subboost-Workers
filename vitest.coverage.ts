@@ -46,6 +46,10 @@ export default mergeConfig(
           "local/cloudflare/**",
           // Runs against an isolated workerd/D1 instance after the Cloudflare bundle is built.
           "local/scripts/verify-subscription-api.cjs",
+          // The Cloudflare-only page and launcher are covered by real local Workerd/Playwright tests in CI.
+          "local/app/dashboard/information-nodes/page.tsx",
+          "local/src/components/information-nodes/**",
+          "local/scripts/start-cloudflare-e2e.mjs",
           // These operational scripts need live Wrangler resources and are exercised by staging smoke tests.
           "local/scripts/cloudflare-backup.mjs",
           "local/scripts/deploy-cloudflare.mjs",

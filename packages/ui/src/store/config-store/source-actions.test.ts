@@ -501,6 +501,23 @@ describe("createSourceActions", () => {
     });
   });
 
+  it("removes previously imported nodes when the authenticated local feed is intentionally empty", async () => {
+    mocks.fetchUrlContentInBrowser.mockResolvedValueOnce({
+      content: '{"proxies":[]}', headers: {}, parseResult: parseResult([]), authoritativeEmpty: true,
+    });
+    const existing = node("Old information", { _sourceIds: ["s1"] });
+    const other = node("Ordinary");
+    const { actions, getState } = createHarness({
+      sources: [source({ id: "s1", type: "url", content: "https://local.example/sub" })],
+      nodes: [existing, other],
+    });
+
+    await actions.parseSingleSource("s1");
+
+    expect(getState().nodes.map((item: { name: string }) => item.name)).toEqual([other.name]);
+    expect(getState().sources[0]).toMatchObject({ parsed: true, parsing: false, nodeCount: 0 });
+  });
+
   it("uses the default single-source error when parsing returns no nodes and no errors", async () => {
     mocks.fetchUrlContentInBrowser.mockResolvedValueOnce({
       content: "empty",

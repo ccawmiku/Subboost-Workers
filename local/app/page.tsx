@@ -98,6 +98,7 @@ const localHomeAdapter: HomeSurfaceAdapter = {
           content: typeof data.content === "string" ? data.content : "",
           headers: data.headers || {},
           parseResult: data.parseResult,
+          ...(data.authoritativeEmpty === true ? { authoritativeEmpty: true } : {}),
         };
       },
     },

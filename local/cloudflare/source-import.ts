@@ -12,9 +12,29 @@ import { resolveHostnameByDoh } from "@subboost/server-core/subscription/doh-res
 import { isPrivateOrReservedIp } from "@subboost/server-core/subscription/ssrf-ip";
 import type { SourceTunnelSettings } from "../src/lib/source-tunnel-settings";
 import { getCloudflareEnv } from "./env";
+import { INFORMATION_PREFIX, INFORMATION_SUBSCRIPTION } from "./information-contract";
+import { serveInformationSubscription } from "./information-nodes";
 import { getSourceTunnelSettings } from "./source-tunnel-settings";
 
 const MAX_REDIRECTS = 3;
+const IMPORT_MAX_BYTES = 512 * 1024;
+
+function ownSourceKind(raw: string): "information" | "recursive" | undefined {
+  try {
+    const url = new URL(raw);
+    if (url.username || url.password) return;
+    const { APP_URL, PUBLIC_SUBSCRIPTION_ORIGIN } = getCloudflareEnv();
+    const isOwnOrigin = [APP_URL, PUBLIC_SUBSCRIPTION_ORIGIN].some((value) => {
+      try { return Boolean(value && new URL(value).origin === url.origin); } catch { return false; }
+    });
+    if (!isOwnOrigin) return;
+    if (INFORMATION_SUBSCRIPTION.test(url.pathname)) return "information";
+    const path = decodeURIComponent(url.pathname);
+    if (/^\/(?:sub|api\/subscriptions)\/[^/]+\/config\.yaml\/?$/.test(path) || path.startsWith(`${INFORMATION_PREFIX}/`)) return "recursive";
+  } catch {
+    // Other targets go through the existing URL validator.
+  }
+}
 
 async function allowUnsafeSources(): Promise<boolean> {
   const admin = await getCloudflareEnv().DB.prepare(`SELECT "allowUnsafeSubscriptionSources" FROM "LocalAdmin" LIMIT 1`)
@@ -83,6 +103,7 @@ async function fetchText(request: SourceImportTransportRequest, allowUnsafe: boo
   try {
     let url = request.url;
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+      if (ownSourceKind(url)) return failure("禁止通过网络请求本站订阅", undefined, true);
       const invalid = await validateTarget(url, allowUnsafe);
       if (invalid) return invalid;
       const response = await fetch(url, {
@@ -115,10 +136,37 @@ async function fetchText(request: SourceImportTransportRequest, allowUnsafe: boo
   }
 }
 
+async function fetchOwnInformation(request: SourceImportTransportRequest): Promise<SourceImportTransportResult> {
+  const head = request.purpose === "userinfo";
+  try {
+    const response = await serveInformationSubscription(new Request(request.url, { method: head ? "HEAD" : "GET" }), getCloudflareEnv().DB);
+    if (!response.ok) {
+      await response.body?.cancel();
+      return failure(`HTTP ${response.status}`, response.status);
+    }
+    const content = head ? "" : await readLimited(response, request.maxBytes);
+    const isVless = new URL(request.url).pathname.endsWith("/vless");
+    const proxies: unknown = !head && !isVless ? JSON.parse(content)?.proxies : undefined;
+    const empty = !head && (isVless ? !content.trim() : Array.isArray(proxies) && proxies.length === 0);
+    return {
+      ok: true,
+      content,
+      ...(empty ? { authoritativeEmpty: true } : {}),
+      headers: Object.fromEntries(response.headers),
+      responseStatus: response.status,
+    };
+  } catch {
+    return failure("本站信息订阅读取失败", 503);
+  }
+}
+
 async function fetchTextViaTunnel(
   request: SourceImportTransportRequest,
   settings: SourceTunnelSettings | null
 ): Promise<SourceImportTransportResult> {
+  const ownSource = ownSourceKind(request.url);
+  if (ownSource === "information") return fetchOwnInformation(request);
+  if (ownSource === "recursive") return failure("禁止通过 Tunnel 请求本站订阅", undefined, true);
   if (!settings) return failure("请先在账户设置中配置订阅源 Tunnel");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
@@ -178,23 +226,43 @@ export async function fetchRuleContentDirect(url: string): Promise<SourceImportT
     userAgent: SUBSCRIPTION_IMPORT_USER_AGENTS[0],
     purpose: "content",
     timeoutMs: 15000,
-    maxBytes: 512 * 1024,
+    maxBytes: IMPORT_MAX_BYTES,
   }, allowUnsafe);
 }
 
 export async function importSourceUrlDirect(request: SourceImportRequest): Promise<SourceImportResult> {
+  const ownSource = ownSourceKind(request.url);
+  if (ownSource) {
+    return importSubscriptionFromUrl(request, {
+      timeoutMs: 15000, maxBytes: IMPORT_MAX_BYTES,
+      userAgents: [SUBSCRIPTION_IMPORT_USER_AGENTS[0]],
+      fetchText: async (transportRequest) => {
+        const target = ownSourceKind(transportRequest.url);
+        if (target === "information") return fetchOwnInformation(transportRequest);
+        if (target === "recursive") return failure("禁止循环导入本站订阅", undefined, true);
+        if (request.fetchMode === "tunnel") {
+          const configured = await getSourceTunnelSettings();
+          const settings = configured && !(await validateTarget(configured.endpoint, false)) ? configured : null;
+          return fetchTextViaTunnel(transportRequest, settings);
+        }
+        return fetchText(transportRequest, await allowUnsafeSources());
+      },
+    });
+  }
   if (request.fetchMode === "tunnel") {
     const configured = await getSourceTunnelSettings();
     const settings = configured && !(await validateTarget(configured.endpoint, false)) ? configured : null;
     return importSubscriptionFromUrl(request, {
-      timeoutMs: 15000, maxBytes: 512 * 1024,
+      timeoutMs: 15000, maxBytes: IMPORT_MAX_BYTES,
       fetchText: (transportRequest) => fetchTextViaTunnel(transportRequest, settings),
     });
   }
   const allowUnsafe = await allowUnsafeSources();
   return importSubscriptionFromUrl(request, {
-    timeoutMs: 15000, maxBytes: 512 * 1024,
-    fetchText: (transportRequest) => fetchText(transportRequest, allowUnsafe),
+    timeoutMs: 15000, maxBytes: IMPORT_MAX_BYTES,
+    fetchText: (transportRequest) => ownSourceKind(transportRequest.url) === "information"
+      ? fetchOwnInformation(transportRequest)
+      : fetchText(transportRequest, allowUnsafe),
   });
 }
 
@@ -207,6 +275,10 @@ export async function fetchSourceUserInfoHeadersDirect(source: Pick<SourceImport
     timeoutMs: 8000,
     maxBytes: 256 * 1024,
   };
+  if (ownSourceKind(request.url) === "information") {
+    const result = await fetchOwnInformation(request);
+    return result.ok ? result.headers : undefined;
+  }
   const settings = source.fetchMode === "tunnel" ? await getSourceTunnelSettings() : null;
   const result = source.fetchMode === "tunnel"
     ? await fetchTextViaTunnel(request, settings && !(await validateTarget(settings.endpoint, false)) ? settings : null)

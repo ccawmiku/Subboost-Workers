@@ -40,6 +40,7 @@ import { isMihomoSupportedProxyNode, normalizeMihomoVlessForGeneration } from ".
 import { getValidDialerRelayGroupNames } from "../subscription/dialer-relay-group-names";
 import { buildPolicyTargetContext } from "./policy-targets";
 import { resolveGroupListenerEntries, type GroupListenerTargetResolution } from "./group-listeners";
+import { getInformationNodeId } from "../subscription/information-node";
 
 export interface GenerateOptions {
   nodes: ParsedNode[];
@@ -299,7 +300,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
   const sanitizedDialerProxyGroups = enabledDialerProxyGroups.length > 0
     ? sanitizeDialerProxyGroups(
         enabledDialerProxyGroups,
-        nodeNameSet,
+        new Set(uniqueNodes.filter((node) => !getInformationNodeId(node)).map((node) => node.name)),
         validRelayGroupNames
       )
     : [];
@@ -474,7 +475,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
 
   const { availablePolicyTargets, fallbackPolicyTarget } = buildPolicyTargetContext(
     proxyGroups.map((group) => group.name),
-    outputNodes.filter((node) => !isSubscriptionInfoNodeName(node.name)).map((node) => node.name),
+    outputNodes.filter((node) => !getInformationNodeId(node) && !isSubscriptionInfoNodeName(node.name)).map((node) => node.name),
   );
   const resolvedListeners = (() => {
     const baseListeners = baseTopLevelPatch.listeners;

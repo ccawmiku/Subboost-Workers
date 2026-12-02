@@ -16,6 +16,10 @@ import { usageSnapshot } from "./usage";
 import { assertAccessCsrf, authenticateAccessRequest } from "./access-auth";
 import { authorizeHumanAccessRequest, runWithAccessRequest } from "./auth";
 import { logError, logInfo } from "./logger";
+import { serveInformationAdmin } from "./information-admin";
+import { INFORMATION_ADMIN, INFORMATION_ONLY, INFORMATION_PAGE, INFORMATION_PREFIX, INFORMATION_REPORT, INFORMATION_SUBSCRIPTION, informationJson, informationResponse } from "./information-contract";
+import { serveInformationSubscription } from "./information-nodes";
+import { serveInformationReport } from "./information-report";
 import type { CloudflareEnv } from "./env";
 import { authenticateSubscriptionApiKey } from "../src/lib/subscription-api-keys";
 
@@ -92,6 +96,26 @@ const worker = {
     const pathname = new URL(request.url).pathname;
     const yamlPath = /^\/(?:api\/subscriptions|sub)\/([^/]+)\/config\.yaml$/.exec(pathname);
     try {
+      if (INFORMATION_ONLY.test(pathname)) {
+        return informationResponse(request.method === "HEAD" ? null : "Information nodes do not accept connections.", 410, {
+          "Content-Type": "text/plain; charset=utf-8",
+        });
+      }
+      if (pathname === INFORMATION_PREFIX || pathname.startsWith(`${INFORMATION_PREFIX}/`)) {
+        const report = INFORMATION_REPORT.exec(pathname);
+        if (report) return serveInformationReport(request, environment.DB, report[1]);
+        if (INFORMATION_SUBSCRIPTION.test(pathname)) return serveInformationSubscription(request, environment.DB);
+        if (pathname === INFORMATION_ADMIN || pathname.startsWith(`${INFORMATION_ADMIN}/`)) {
+          const denied = await authorizeApiRequest(request, pathname);
+          if (denied) return denied;
+          return serveInformationAdmin(request, environment.DB, environment);
+        }
+        return informationJson({ error: "Information route not found.", code: "NOT_FOUND" }, 404);
+      }
+      if (pathname === INFORMATION_PAGE) {
+        const denied = await authorizeApiRequest(request, pathname);
+        if (denied) return denied;
+      }
       if (yamlPath && (request.method === "GET" || request.method === "HEAD")) {
         let token: string;
         try {

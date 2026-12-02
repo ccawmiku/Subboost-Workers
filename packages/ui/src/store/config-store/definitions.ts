@@ -101,6 +101,7 @@ export async function fetchUrlContentInBrowser(
   content: string;
   headers: Record<string, string>;
   parseResult?: ParseResult;
+  authoritativeEmpty?: true;
 }> {
   const normalizedUrl = tryNormalizeSubscriptionUrlInput(url);
   if (!normalizedUrl) {
@@ -150,6 +151,7 @@ export async function fetchUrlContentInBrowser(
     return {
       content: data.content,
       headers,
+      ...(data.authoritativeEmpty === true ? { authoritativeEmpty: true } : {}),
       parseResult: parsedNodes
         ? {
             nodes: parsedNodes,

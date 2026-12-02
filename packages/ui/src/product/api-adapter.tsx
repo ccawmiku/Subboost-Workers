@@ -17,6 +17,7 @@ export type SourceImportResponse = {
   content: string;
   headers: Record<string, string>;
   parseResult?: ParseResult;
+  authoritativeEmpty?: true;
 };
 
 export type QuickTemplateSummary = {

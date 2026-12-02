@@ -1,5 +1,7 @@
 # Cloudflare 运行结构
 
+信息节点在 Worker 入口直接接收上报和交付聚合订阅，管理复用 Access，刷新复用原有 Queue。接口及预算见 [信息节点指南](../../docs/INFORMATION_NODES.md)。
+
 面向新用户的完整步骤见 [Cloudflare 部署指南](../../docs/CLOUDFLARE_DEPLOY.md)。此目录包含 Cloudflare Worker 入口、Cloudflare Access JWT 校验、D1 迁移和 Queue 任务实现。Next.js/PostgreSQL 代码仍在 `local/` 中，用于保留原版自部署路径；Cloudflare 个人版使用单管理员、一个 D1 数据库、一个 Queue 和每五分钟触发的 Cron。
 
 当前对齐上游 SubBoost v2.12.0。后续同步时保持本目录与 [local/vite.config.ts](../vite.config.ts) 的运行时模块替换（`prisma`, `rate-limit`, `source-import`, `source-import-jobs`, `source-tunnel-settings`, `yaml-delivery`, `yaml-jobs`, `manual-refresh`, `subscription-atomic`, `auth-mode`, `rule-catalog`, `auth`），类型定义通过 `cf:typecheck`（自动调用 `wrangler types cloudflare/worker-configuration.d.ts` 并加入 `.gitignore`）按需生成与检查。CI 同时检查原版应用、Cloudflare TypeScript/ESLint、Miniflare 端到端接口与 `vinext` 构建。

@@ -1,6 +1,7 @@
 import { formatNodeNameFromTemplate } from "../node-name-template";
 import { buildNodeContentKey, buildScopedNodeIdentityKey } from "../node-identity";
 import { stripImportedNodeControlFields } from "./imported-node-controls";
+import { getInformationNodeId } from "./information-node";
 import {
   getNodeOriginName,
   getNodeSourceIds,
@@ -33,6 +34,8 @@ export type DeletedNodeDescriptor = {
   name?: unknown;
   node?: ParsedNode;
 };
+
+const INFORMATION_AUTO_NAME = "_informationAutoName";
 
 function normalizeOptionalString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -95,7 +98,7 @@ export function mergeParsedSourceNodes(
   const smartNodeMatchingEnabled = descriptor.smartNodeMatchingEnabled !== false;
 
   const originOf = (node: ParsedNode) => getNodeOriginName(node).trim() || node.name;
-  const keyOf = (node: ParsedNode) => buildScopedNodeIdentityKey(originOf(node), node);
+  const keyOf = (node: ParsedNode, origin = originOf(node)) => buildScopedNodeIdentityKey(origin, node);
 
   const mergeUnique = (map: Map<string, string | null>, key: string, value: string) => {
     const existed = map.get(key);
@@ -119,7 +122,7 @@ export function mergeParsedSourceNodes(
     const node = normalizeNodeOriginName(item.node);
     const origin = normalizeOptionalString(item.originName) ?? (getNodeOriginName(node).trim() || node.name);
     if (!origin) continue;
-    deletedNodeKeys.add(buildScopedNodeIdentityKey(origin, node));
+    deletedNodeKeys.add(keyOf(node, origin));
   }
 
   const freshOriginCounts = new Map<string, number>();
@@ -133,7 +136,7 @@ export function mergeParsedSourceNodes(
   const isDeleted = (node: ParsedNode, originNameRaw: string, displayNameRaw?: string): boolean => {
     const originName = (originNameRaw || "").trim();
     if (!originName) return false;
-    if (deletedNodeKeys.has(buildScopedNodeIdentityKey(originName, node))) return true;
+    if (deletedNodeKeys.has(keyOf(node, originName))) return true;
 
     // Legacy deletedNodeNames are only origin/display-name markers. When a source
     // emits many distinct nodes with the same default origin name, a single
@@ -157,6 +160,7 @@ export function mergeParsedSourceNodes(
   const freshSeenKeys = new Set<string>();
   const freshOriginNames = new Set<string>();
   const freshByOrigin = new Map<string, ParsedNode[]>();
+  const freshInformationNodes = new Map<string, ParsedNode>();
   const freshKeyToOriginName = new Map<string, string | null>();
   const freshKeyWithoutServerToOriginName = new Map<string, string | null>();
   const freshKeyWithoutServerPortToOriginName = new Map<string, string | null>();
@@ -173,6 +177,11 @@ export function mergeParsedSourceNodes(
     freshSeenKeys.add(key);
 
     freshOrdered.push(node);
+    const informationId = getInformationNodeId(node);
+    if (informationId) {
+      freshInformationNodes.set(informationId, node);
+      continue;
+    }
     freshOriginNames.add(origin);
     const list = freshByOrigin.get(origin) ?? [];
     list.push(node);
@@ -223,14 +232,17 @@ export function mergeParsedSourceNodes(
     return inferred && freshOriginNames.has(inferred) ? inferred : null;
   };
 
-  const isUserRenamed = (nodeName: string, originName: string) => {
-    if (treatAsNewSource) return false;
+  const isUserRenamed = (node: ParsedNode, originName: string) => {
+    const informationId = getInformationNodeId(node);
+    if (treatAsNewSource && !informationId) return false;
+    const recordedName = node[INFORMATION_AUTO_NAME];
+    if (informationId && typeof recordedName === "string") return node.name !== recordedName;
     const previousAutoName = formatNodeNameFromTemplate({
       originName,
       tag: lastTag,
       template: lastNameTemplate,
     });
-    return nodeName !== previousAutoName;
+    return node.name !== previousAutoName;
   };
 
   const hasExplicitOriginName = (node: ParsedNode): boolean => {
@@ -301,7 +313,15 @@ export function mergeParsedSourceNodes(
 
   const consumedFreshKeys = new Set<string>();
   const originConsumed = new Map<string, number>();
-  const takeFresh = (originName: string): ParsedNode | null => {
+  const takeFresh = (node: ParsedNode, originName: string | null): ParsedNode | null => {
+    const informationId = getInformationNodeId(node);
+    if (informationId) {
+      const fresh = freshInformationNodes.get(informationId);
+      if (!fresh || consumedFreshKeys.has(keyOf(fresh))) return null;
+      consumedFreshKeys.add(keyOf(fresh));
+      return fresh;
+    }
+    if (!originName) return null;
     const list = freshByOrigin.get(originName);
     if (!list || list.length === 0) return null;
     const idx = originConsumed.get(originName) ?? 0;
@@ -328,13 +348,14 @@ export function mergeParsedSourceNodes(
     const explicitOriginName = hasExplicitOriginName(rawNode);
     const node = normalizeNodeOriginName(rawNode);
     const sourceIds = getNodeSourceIds(node);
+    const informationId = getInformationNodeId(node);
     const allowDisplayNameFallback = smartNodeMatchingEnabled || !explicitOriginName;
 
     if (sourceIds.includes(sourceId)) {
       hadExistingSourceNodes = true;
       const previousOriginName = originOf(node);
-      const originName = resolveOriginName(node, { allowDisplayNameFallback }) ?? previousOriginName;
-      const fresh = originName ? takeFresh(originName) : null;
+      const originName = informationId ? null : resolveOriginName(node, { allowDisplayNameFallback }) ?? previousOriginName;
+      const fresh = takeFresh(node, originName);
 
       const base = withoutNodeSourceIds(node, removed);
       if (!fresh) {
@@ -342,14 +363,14 @@ export function mergeParsedSourceNodes(
         continue;
       }
 
-      const keepUserName = previousOriginName ? isUserRenamed(node.name, previousOriginName) : false;
+      const keepUserName = previousOriginName ? isUserRenamed(node, previousOriginName) : false;
       const desiredName = keepUserName ? node.name : fresh.name;
       const extraIds = base ? getNodeSourceIds(base) : sourceIds.filter((id) => id !== sourceId);
 
       const merged = mergeNodeWithFresh({
         stored: node,
         fresh,
-        originName: originName || originOf(fresh),
+        originName: originOf(fresh),
         desiredName,
         extraSourceIds: extraIds,
       });
@@ -357,21 +378,22 @@ export function mergeParsedSourceNodes(
       continue;
     }
 
-    if (sourceIds.length === 0 && freshOriginNames.size > 0) {
-      const originName = resolveOriginName(node, { allowDisplayNameFallback });
-      if (originName && freshOriginNames.has(originName)) {
+    if (sourceIds.length === 0) {
+      const originName = informationId ? null : resolveOriginName(node, { allowDisplayNameFallback });
+      const hasMatch = informationId ? freshInformationNodes.has(informationId) : originName && freshOriginNames.has(originName);
+      if (hasMatch) {
         hadExistingSourceNodes = true;
-        const fresh = takeFresh(originName);
+        const fresh = takeFresh(node, originName);
         if (!fresh) {
           continue;
         }
 
-        const keepUserName = isUserRenamed(node.name, originName);
+        const keepUserName = isUserRenamed(node, informationId ? originOf(node) : originOf(fresh));
         const desiredName = keepUserName ? node.name : fresh.name;
         const merged = mergeNodeWithFresh({
           stored: node,
           fresh,
-          originName,
+          originName: originOf(fresh),
           desiredName,
           extraSourceIds: [],
         });
@@ -391,13 +413,13 @@ export function mergeParsedSourceNodes(
     const key = keyOf(node);
     if (consumedFreshKeys.has(key)) continue;
 
-    const existingIndex = smartNodeMatchingEnabled ? baseKeyToIndex.get(key) : undefined;
+    const existingIndex = smartNodeMatchingEnabled || getInformationNodeId(node) ? baseKeyToIndex.get(key) : undefined;
     if (existingIndex !== undefined) {
       const existing = baseNodes[existingIndex];
       baseNodes[existingIndex] = mergeNodeWithFresh({
         stored: existing,
         fresh: node,
-        originName: originOf(node),
+        originName: getInformationNodeId(node) ? originOf(existing) : originOf(node),
         desiredName: existing.name,
         extraSourceIds: getNodeSourceIds(existing),
       });
@@ -463,6 +485,7 @@ export function mergeParsedSourceNodes(
     const finalName = makeUniqueName(desired, usedNames);
     usedNames.add(finalName);
     setNodeName(i, finalName);
+    if (getInformationNodeId(nextNodes[i])) nextNodes[i] = { ...nextNodes[i], [INFORMATION_AUTO_NAME]: finalName };
     const oldName = combinedOldNames[i];
     if (oldName && finalName !== oldName) renameMap.set(oldName, finalName);
   }

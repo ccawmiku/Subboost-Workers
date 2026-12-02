@@ -18,6 +18,7 @@ import type {
 } from "@subboost/core/types/config";
 import { normalizeGroupTestInterval, resolveProxyGroupMembers } from "@subboost/core/proxy-group-advanced";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
+import { getInformationNodeId } from "@subboost/core/subscription/information-node";
 
 import { PROXY_GROUP_MODULES, type ProxyGroupModule, type ProxyGroupRule } from "./proxy-group-modules";
 import {
@@ -136,8 +137,9 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
   const activeCustomProxyGroups = getEnabledCustomProxyGroups(customProxyGroups);
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
   const nodeNames = nodes.map((n) => n.name);
+  const informationNodeNames = new Set(nodes.filter(getInformationNodeId).map((node) => node.name));
   // 业务组/测速组需要过滤掉“信息节点”，仅在 🚀 节点选择 中保留显示
-  const filteredNodeNames = nodeNames.filter((n) => !isSubscriptionInfoNodeName(n));
+  const filteredNodeNames = nodeNames.filter((n) => !informationNodeNames.has(n) && !isSubscriptionInfoNodeName(n));
   const groups: ProxyGroup[] = [];
   const processedModules = new Set<string>();
   const leadingCustomProxyGroups = activeCustomProxyGroups.filter(usesFilteredNodeMembers);
@@ -474,7 +476,9 @@ export function generateProxyGroups(options: ProxyGroupGenerateOptions): ProxyGr
     const custom = activeCustomProxyGroups.find((candidate) => candidate.name === group.name);
     const groupModule = PROXY_GROUP_MODULES.find((candidate) => moduleNames[candidate.id] === group.name);
     const advanced = custom?.advanced ?? (groupModule ? proxyGroupAdvanced[groupModule.id] : undefined);
-    return { ...group, url: advanced?.testUrl || group.url,
+    const proxies = group.proxies?.filter((name) => !informationNodeNames.has(name));
+    const safeProxies = informationNodeNames.size && proxies?.length === 0 && !group.use?.length ? ["REJECT"] : proxies;
+    return { ...group, proxies: safeProxies, url: advanced?.testUrl || group.url,
       interval: normalizeGroupTestInterval(advanced?.testInterval) ?? testInterval };
   });
 }

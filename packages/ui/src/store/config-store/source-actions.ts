@@ -228,6 +228,7 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
         let contentToParse = source.content;
         let subscriptionUserInfo: SubscriptionUserInfo | undefined;
         let prefetchedParseResult: ParseResult | null = null;
+        let authoritativeEmpty = false;
 
         // URL 源的 proxy-providers 模式：不拉取/解析节点，仅标记为已导入并移除该源原节点
         if (source.type === "url" && source.useProxyProviders) {
@@ -294,6 +295,7 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
           });
           contentToParse = fetched.content;
           prefetchedParseResult = pickUrlFetchParseResult(fetched);
+          authoritativeEmpty = fetched.authoritativeEmpty === true;
           const header = fetched.headers["subscription-userinfo"];
           if (typeof header === "string" && header.trim()) {
             const parsed = parseSubscriptionUserInfo(header);
@@ -312,7 +314,7 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
         const result = prefetchedParseResult ?? parseSubscription(contentToParse);
         const resolvedSubscriptionUserInfo = resolveSubscriptionUserInfo(subscriptionUserInfo, result.nodes);
 
-        if (result.nodes.length === 0) {
+        if (result.nodes.length === 0 && !authoritativeEmpty) {
           const errorMsg = result.errors[0] ?? "未解析到有效节点";
           throw new Error(errorMsg);
         }

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { LogOut, Network, ServerCog, ShieldCheck } from "lucide-react";
 
 import { Button } from "@subboost/ui/components/ui/button";
@@ -132,6 +133,19 @@ export default function SettingsPage() {
         />
         <ApiKeySettings active={Boolean(user)} />
         {user && authMeta.cloudflareAccess && <SourceTunnelSettingsCard />}
+        {user && authMeta.cloudflareAccess && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">信息节点</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="mb-3 text-sm text-fg-60">管理外部程序上报的展示节点和独立信息订阅。</p>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/dashboard/information-nodes">信息节点</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
         {usage ? (
           <Card>
             <CardHeader>

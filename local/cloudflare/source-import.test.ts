@@ -4,14 +4,21 @@ const mocks = vi.hoisted(() => ({
   first: vi.fn(),
   getSourceTunnelSettings: vi.fn(),
   resolveHostnameByDoh: vi.fn(),
+  serveInformationSubscription: vi.fn(),
+  origins: {} as { APP_URL?: string; PUBLIC_SUBSCRIPTION_ORIGIN?: string },
 }));
 
 vi.mock("./env", () => ({
   getCloudflareEnv: () => ({
+    ...mocks.origins,
     DB: {
       prepare: () => ({ first: mocks.first }),
     },
   }),
+}));
+
+vi.mock("./information-nodes", () => ({
+  serveInformationSubscription: mocks.serveInformationSubscription,
 }));
 
 vi.mock("./source-tunnel-settings", () => ({
@@ -22,7 +29,7 @@ vi.mock("@subboost/server-core/subscription/doh-resolver", () => ({
   resolveHostnameByDoh: mocks.resolveHostnameByDoh,
 }));
 
-import { fetchRuleContentDirect, fetchSourceUserInfoHeadersDirect } from "./source-import";
+import { fetchRuleContentDirect, fetchSourceUserInfoHeadersDirect, importSourceUrlDirect } from "./source-import";
 
 const PUBLIC_ADDRESS = "93.184.216.34";
 
@@ -50,6 +57,7 @@ function dnsMap(entries: Record<string, string[]>): void {
 describe("cloudflare source import redirect validation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.origins = {};
     mocks.first.mockResolvedValue({ allowUnsafeSubscriptionSources: 0 });
     mocks.getSourceTunnelSettings.mockResolvedValue(null);
     mocks.resolveHostnameByDoh.mockResolvedValue([PUBLIC_ADDRESS]);
@@ -187,5 +195,48 @@ describe("cloudflare source import redirect validation", () => {
       "https://public.example/uinfo",
       expect.objectContaining({ method: "HEAD", redirect: "manual" })
     );
+  });
+
+  it("uses the authenticated in-process renderer for either configured origin without DNS, fetch, or Tunnel", async () => {
+    mocks.origins = { APP_URL: "https://app.example", PUBLIC_SUBSCRIPTION_ORIGIN: "https://feeds.example" };
+    const path = "/api/information/v1/subscriptions/00000000-0000-4000-8000-000000000012/provider?key=local-fixture";
+    const node = { name: "状态", type: "direct" };
+    mocks.serveInformationSubscription.mockImplementation(async () => ok(JSON.stringify({ proxies: [node] })));
+    stubFetch();
+
+    for (const origin of Object.values(mocks.origins)) {
+      const url = `${origin}${path}`;
+      await expect(importSourceUrlDirect({ url, fetchMode: "tunnel" })).resolves.toMatchObject({ ok: true, parsedNodes: [node] });
+      expect(mocks.serveInformationSubscription).toHaveBeenLastCalledWith(expect.objectContaining({ method: "GET", url }), expect.any(Object));
+    }
+    expect(mocks.serveInformationSubscription).toHaveBeenCalledTimes(2);
+    expect(mocks.getSourceTunnelSettings).not.toHaveBeenCalled();
+    expect(mocks.resolveHostnameByDoh).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("lets only an authenticated local empty configuration remove the last imported node", async () => {
+    mocks.origins = { APP_URL: "https://app.example" };
+    const path = "/api/information/v1/subscriptions/00000000-0000-4000-8000-000000000012/provider?key=local-fixture";
+    mocks.serveInformationSubscription.mockResolvedValueOnce(ok('{"proxies":[]}'))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+    const url = `${mocks.origins.APP_URL}${path}`;
+
+    await expect(importSourceUrlDirect({ url })).resolves.toMatchObject({ ok: true, authoritativeEmpty: true, parsedNodes: [] });
+    await expect(importSourceUrlDirect({ url })).resolves.toMatchObject({ ok: false, responseStatus: 401 });
+    vi.stubGlobal("fetch", vi.fn(async () => ok('{"proxies":[]}')));
+    await expect(importSourceUrlDirect({ url: `https://other.example${path}` })).resolves.toMatchObject({ ok: false });
+  });
+
+  it("rejects ordinary self subscriptions and cannot use public redirects to reach local subscription routes", async () => {
+    mocks.origins = { APP_URL: "https://app.example" };
+    const internal = "https://app.example/api/information/v1/subscriptions/00000000-0000-4000-8000-000000000012/config";
+    stubFetch(redirect(internal));
+    await expect(importSourceUrlDirect({ url: "https://app.example/%73ub/fixture/config.yaml" }))
+      .resolves.toMatchObject({ ok: false, errorInfo: { category: "security" } });
+    await expect(fetchRuleContentDirect("https://external.example/redirect"))
+      .resolves.toMatchObject({ ok: false, errorInfo: { category: "security" } });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.serveInformationSubscription).not.toHaveBeenCalled();
   });
 });
