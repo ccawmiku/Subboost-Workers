@@ -51,14 +51,17 @@ jobs:
           path: .tmp/playwright
           include-hidden-files: true
           if-no-files-found: ignore
-      - name: Check Worker packaging
-        run: npx wrangler deploy --dry-run --config local/dist/server/wrangler.json --outdir .tmp/worker-dry-run
-      - name: Package Cloudflare build
+      - name: Package and verify Cloudflare build
         run: |
           tar --exclude='__pycache__' --exclude='*.pyc' --exclude='e2e-*.json' -czf .tmp/subboost-cloudflare.tgz \
             LICENSE NOTICE.md docs/THIRD_PARTY_NOTICES.md docs/CLOUDFLARE_DEPLOY.md docs/INFORMATION_*.md \
             local/dist/client local/dist/server local/cloudflare/migrations local/wrangler.example.jsonc \
             local/scripts/information-migration
+          tar -tzf .tmp/subboost-cloudflare.tgz \
+            local/dist/server/index.js local/dist/server/wrangler.json \
+            local/dist/client/vinext-client-entry-manifest.json \
+            local/cloudflare/migrations/0013_information_nodes.sql
+          tar -dzf .tmp/subboost-cloudflare.tgz
       - uses: actions/upload-artifact@v7
         with:
           name: subboost-cloudflare

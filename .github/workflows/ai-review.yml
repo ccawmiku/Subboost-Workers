@@ -43,6 +43,9 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # 备用中转拒绝超过 120000 字符的请求。预留提示词与编码余量，并缩短主中转处理大 diff 的时间。
+      CONFIG__MAX_MODEL_TOKENS: "18000"
     steps:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.0
@@ -72,7 +75,7 @@ jobs:
           CONFIG__MODEL: "openai/deepseek-v4.1-flash"
           CONFIG__FALLBACK_MODELS: '[]'
           CONFIG__RESPONSE_LANGUAGE: "zh-cn"
-          # 上下文窗口预算（不是输出上限）；64000 为保守值，超出会触发 diff 压缩
+          # 未识别模型的上下文窗口。实际 diff 预算受作业级 MAX_MODEL_TOKENS 限制。
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: "64000"
           CONFIG__AI_TIMEOUT: "115"
           CONFIG__RETRY_SAME_MODEL_ON_TIMEOUT: "false"
@@ -97,7 +100,7 @@ jobs:
           CONFIG__MODEL: "openai/deepseek-v4.1-flash-1017"
           CONFIG__FALLBACK_MODELS: '["openai/deepseek-v4.1-flash", "openai/glm-5.3-flash"]'
           CONFIG__RESPONSE_LANGUAGE: "zh-cn"
-          # 上下文窗口预算（不是输出上限）；64000 为保守值，超出会触发 diff 压缩
+          # 未识别模型的上下文窗口。实际 diff 预算受作业级 MAX_MODEL_TOKENS 限制。
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: "64000"
           CONFIG__AI_TIMEOUT: "115"
           CONFIG__RETRY_SAME_MODEL_ON_TIMEOUT: "false"
