@@ -98,7 +98,9 @@ export function InformationNodes() {
       await action();
       if (success) {
         setNotice(success);
-        setData(await loadInformation());
+        await loadInformation().then(setData, () => {
+          setError("状态刷新失败，请点击「刷新状态」。");
+        });
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "操作失败，请重试。");

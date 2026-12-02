@@ -70,6 +70,38 @@ async function importWithExistingQueue(request: APIRequestContext, origin: strin
   return json.parseResult.nodes;
 }
 
+test("keeps issued credentials usable when the status refresh fails", async ({ context, page, request, baseURL }, testInfo) => {
+  const origin = new URL(baseURL!).origin;
+  const name = `刷新失败测试 (${testInfo.project.name})`;
+  const source = await request.post(`${adminPath}/sources`, {
+    headers: browserHeaders(origin),
+    data: { name, note: "", enabled: true, ttlSeconds: 43200 },
+  });
+  expect(source.status()).toBe(201);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await page.goto("/dashboard/information-nodes");
+  const card = page.getByRole("region", { name, exact: true });
+  await expect(card).toBeVisible();
+
+  await page.route(`${origin}${adminPath}`, (route) => route.fulfill({
+    status: 503,
+    json: { error: "模拟刷新失败" },
+  }), { times: 1 });
+  await card.getByRole("button", { name: "创建上报凭据", exact: true }).click();
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("status")).toHaveText("已创建上报凭据。");
+  await expect(dialog.getByRole("alert")).toHaveText("状态刷新失败，请点击「刷新状态」。");
+  const token = await dialog.getByLabel("上报 Token", { exact: true }).inputValue();
+  expect(token).toMatch(/^[0-9a-f]{64}$/);
+  await dialog.getByRole("button", { name: "复制上报 Token", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(token);
+
+  await dialog.getByRole("button", { name: "关闭", exact: true }).first().click();
+  await page.getByRole("button", { name: "刷新状态", exact: true }).click();
+  await expect(card.getByRole("button", { name: "轮换上报凭据", exact: true })).toBeVisible();
+});
+
 test("reports, aggregates, imports and refreshes stable information nodes", async ({ context, page, request, baseURL }, testInfo) => {
   const origin = new URL(baseURL!).origin;
   const sourceNameA = `示例来源 A (${testInfo.project.name})`;
