@@ -48,6 +48,9 @@ jobs:
       CONFIG__MAX_MODEL_TOKENS: "18000"
       # 4096 会在推理阶段截断 DeepSeek 回复，为最终审查结果预留生成空间。
       CONFIG__MAX_OUTPUT_TOKENS: "10240"
+      # 自定义中转模型 ID 未登记在 LiteLLM 中。显式使用 DeepSeek 支持的低推理档位。
+      CONFIG__ADDITIONAL_REASONING_EFFORT_MODELS: '["deepseek-v4.1-flash", "deepseek-v4.1-flash-1017"]'
+      CONFIG__REASONING_EFFORT: "low"
     steps:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.0
