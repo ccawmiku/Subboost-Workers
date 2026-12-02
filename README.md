@@ -1,45 +1,36 @@
 # SubBoost CF Personal
 
-[English](README.en.md) · [Cloudflare 部署教程（中文）](docs/CLOUDFLARE_DEPLOY.md) · [许可证](LICENSE) · [改版声明](NOTICE.md) · [AI 订阅接口](docs/SUBSCRIPTION_API.md)
+[English](README.en.md) · [部署教程](docs/CLOUDFLARE_DEPLOY.md) · [订阅管理 API](docs/SUBSCRIPTION_API.md)
 
-这是 [SubBoost 原版](https://github.com/SubBoost/subboost) 的**非官方 Cloudflare 改版**，用 Workers、D1 和 Queues 运行订阅转换与管理界面，并集成 Cloudflare Access（Zero Trust）认证。你需要部署自己的实例并配置 Access 策略；本仓库没有可共用的账号、数据库或订阅服务。
+基于 [SubBoost](https://github.com/SubBoost/subboost) 的非官方 Cloudflare 改版。可视化导入订阅 URL、YAML 和节点链接，用代理组、规则、DNS 及多来源配置生成 Clash/Mihomo YAML。Cloudflare 版面向单管理员个人实例，由部署者管理账户、运行资源和订阅来源。
 
-## 适合什么场景
+## 部署与使用
 
-- 把订阅链接、YAML 和节点链接导入可视化配置生成器，生成 Clash/Mihomo 配置。
-- 用代理组、规则、DNS、链式代理和多来源聚合管理配置。
-- 在 Cloudflare 上运行单管理员实例；每条订阅最多 100 个节点，实例最多 20 条订阅，每条最多 10 个来源。
-- 由 Queue 处理来源预览、订阅刷新和 YAML 生成。免费额度能否满足你的使用量，取决于 Cloudflare 当前限制和实际请求量。
+按[部署教程](docs/CLOUDFLARE_DEPLOY.md)创建 Worker、D1、Queue 和 Cloudflare Access 应用，并从 [wrangler.example.jsonc](local/wrangler.example.jsonc) 创建自己的配置。通过 Access 登录管理界面，添加来源和规则，再保存订阅并复制 YAML 地址。每实例最多 20 条订阅，每条最多 10 个来源和 100 个节点。
 
-**开始部署：**按 [Cloudflare 部署教程](docs/CLOUDFLARE_DEPLOY.md) 创建 Worker、D1、Queue、Access 策略（含 YAML 路径 Bypass 兼容规则）和密钥。教程同时说明零停机迁移、更新、备份、上游合并与 403 等常见问题。[运行结构](local/cloudflare/README.md) 解释各组件的用途。
+- 管理路径验证 Access JWT。下载客户端使用带令牌的 YAML 链接，教程列出了所需的 Access Bypass 路径。
+- D1 持久化订阅、设置和生成缓存。Queue 处理来源预览、刷新与 YAML 生成，Cron 定期调度。
+- `APP_URL`、`CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUD` 和 `CF_ACCESS_ALLOWED_EMAILS` 配置站点及 Access 身份。`ENCRYPTION_KEY` 以 Worker Secret 保存。可选 `PUBLIC_SUBSCRIPTION_ORIGIN` 统一下载链接的域名。
+- 更换域名或升级时保留原 D1、加密密钥和下载路径。备份、应用 D1 迁移、从旧密码和 TOTP 切换的步骤见部署教程。
 
-## 与原版的关系
+运行模块和数据流见 [Cloudflare 运行结构](local/cloudflare/README.md)。同一工作区保留原版的 Next.js、PostgreSQL、Prisma 和 [Docker Compose](local/docker-compose.yml) 自部署路径，部署原版可参考 [上游仓库](https://github.com/SubBoost/subboost)。
 
-本仓库保留了原版的 Next.js/PostgreSQL 自部署代码，但这里的主要发布路径是 Cloudflare 个人版。原版 Docker 镜像、原版在线服务与原版发布流程不等于本改版的 Cloudflare 部署。需要原版功能和支持，请访问 [SubBoost/subboost](https://github.com/SubBoost/subboost)。本改版的变更与来源见 [NOTICE.md](NOTICE.md)。
+## 开发与验证
 
-## 开发
+使用根目录 `package.json` 声明的 Node.js 版本，在仓库根目录运行：
 
-项目要求的 Node.js 版本见 `package.json`。在仓库根目录运行：
-
-```powershell
+```sh
 npm ci
 npm run lint
-npm run test:unit
-npm run local:typecheck
-```
-
-Cloudflare 类型检查与构建验证命令：
-
-```powershell
+npm run test:coverage
+npm run check:local-app
 npm --workspace @subboost/local run cf:typecheck
-npm --prefix local run build:vinext
+npm --workspace @subboost/local run build:vinext
 node local/scripts/verify-subscription-api.cjs
 ```
 
-本机部署配置、Worker 密钥、数据库备份和真实订阅链接不能提交到 Git；公开模板是 [wrangler.example.jsonc](local/wrangler.example.jsonc)。贡献规范见 [CONTRIBUTING.md](docs/CONTRIBUTING.md)。
+CI 验证自部署应用、Cloudflare 类型检查与 vinext 构建，并用 Miniflare 跑订阅 API 冒烟检查。[CI 配置](.github/workflows/ci.yml) · [贡献指南](docs/CONTRIBUTING.md)
 
-## 许可和源码
+## 上游与许可
 
-此改版保留原版的 [GNU AGPL-3.0-only](LICENSE) 许可及原作者声明，并标明了改动。通过网络提供修改后的服务时，应向用户提供**该运行版本**的对应源码；界面提供源码链接。若你再次修改并部署，请将 `NEXT_PUBLIC_SOURCE_REPOSITORY_URL` 指向你公开的对应源码仓库。参见 [改版声明](NOTICE.md) 和 [第三方说明](docs/THIRD_PARTY_NOTICES.md)。
-
-本项目不提供代理节点或订阅服务，也不保证第三方订阅的可用性或合法性。
+本改版沿用上游 [GNU AGPL-3.0-only](LICENSE) 及作者声明。与上游的关系见 [NOTICE.md](NOTICE.md) 和[第三方许可](docs/THIRD_PARTY_NOTICES.md)。向网络用户提供改版服务时，设置 `NEXT_PUBLIC_SOURCE_REPOSITORY_URL` 指向实际运行版本的对应源码。
