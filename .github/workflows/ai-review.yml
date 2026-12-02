@@ -46,6 +46,8 @@ jobs:
     env:
       # 备用中转拒绝超过 120000 字符的请求。预留提示词与编码余量，并缩短主中转处理大 diff 的时间。
       CONFIG__MAX_MODEL_TOKENS: "18000"
+      # 限制单次生成量，为中转的整包响应超时留出余量。
+      CONFIG__MAX_OUTPUT_TOKENS: "3000"
     steps:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.0
