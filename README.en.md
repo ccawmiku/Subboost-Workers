@@ -1,45 +1,36 @@
 # SubBoost CF Personal
 
-[中文（默认）](README.md) · [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) · [License](LICENSE) · [Modification notice](NOTICE.md) · [AI subscription API (Chinese)](docs/SUBSCRIPTION_API.md)
+[中文](README.md) · [Deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) · [Subscription management API (Chinese)](docs/SUBSCRIPTION_API.md)
 
-This is an **unofficial Cloudflare edition** of [SubBoost](https://github.com/SubBoost/subboost). It runs the subscription conversion and management UI on Workers, D1, and Queues with Cloudflare Access (Zero Trust) authentication. Deploy your own instance and configure your Access policies; this repository does not include a shared account, database, or subscription service.
+An unofficial Cloudflare edition of [SubBoost](https://github.com/SubBoost/subboost). Import subscription URLs, YAML, or node links and generate Clash/Mihomo YAML using proxy groups, rules, DNS settings, and multiple sources. The Cloudflare runtime is designed for a single administrator operating their own instance and sources.
 
-## What it does
+## Deploy and use
 
-- Imports subscription URLs, YAML, and node links to create Clash/Mihomo configurations.
-- Manages proxy groups, rules, DNS, chained proxies, and multiple sources through a visual UI.
-- Runs as a single-administrator Cloudflare instance, with at most 100 nodes per subscription, 20 subscriptions per instance, and 10 sources per subscription.
-- Uses a Queue for source previews, subscription refreshes, and YAML generation. Whether Cloudflare's free allowance is sufficient depends on current limits and your workload.
+Use the [deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) to provision a Worker, D1 database, Queue, and Cloudflare Access application. Create an instance-specific configuration from [wrangler.example.jsonc](local/wrangler.example.jsonc). Sign in with Access, add sources and rules, save a subscription, and copy its YAML URL. Each instance supports up to 20 subscriptions, with at most 10 sources and 100 nodes per subscription.
 
-**Get started:** follow the [Cloudflare deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) to create your Worker, D1 database, Queue, Access policies (including the YAML Bypass rules), and secrets. It also covers zero-downtime migration, updates, backups, upstream syncing, and common 403 errors. See the [runtime overview](local/cloudflare/README.md) for component roles.
+- Administrative routes verify Access JWTs. Download clients use tokenized YAML URLs. The deployment guide explains the required Access Bypass paths.
+- D1 stores subscriptions, settings, and generated YAML. A Queue runs source previews, refreshes, and YAML generation, and a Cron trigger schedules periodic work.
+- `APP_URL`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, and `CF_ACCESS_ALLOWED_EMAILS` identify the application and its Access policy. Set `ENCRYPTION_KEY` as a Worker secret. Optionally set `PUBLIC_SUBSCRIPTION_ORIGIN` to use a single domain for download links.
+- Keep the database, encryption key, and download paths when upgrading or changing domains. See the deployment guide for backups, D1 migrations, and migration from password and TOTP authentication.
 
-## Relationship to upstream
+See the [Cloudflare runtime overview (Chinese)](local/cloudflare/README.md) for the request flow. The workspace also retains upstream Next.js, PostgreSQL, Prisma, and [Docker Compose](local/docker-compose.yml) self-hosting code. See [upstream](https://github.com/SubBoost/subboost) for its self-hosting guidance.
 
-The original Next.js/PostgreSQL self-hosted code remains in the repository, but the primary distribution here is the Cloudflare personal edition. Upstream Docker images, the upstream online service, and upstream releases are separate from this edition. For upstream features and support, visit [SubBoost/subboost](https://github.com/SubBoost/subboost). See [NOTICE.md](NOTICE.md) for origin and change notices.
+## Develop and verify
 
-## Development
+Use a Node.js version supported by the root `package.json`. Run the following from the repository root.
 
-Use a Node.js version supported by `package.json`. From the repository root:
-
-```powershell
+```sh
 npm ci
 npm run lint
-npm run test:unit
-npm run local:typecheck
-```
-
-Cloudflare typecheck, build, and Miniflare verification commands:
-
-```powershell
+npm run test:coverage
+npm run check:local-app
 npm --workspace @subboost/local run cf:typecheck
-npm --prefix local run build:vinext
+npm --workspace @subboost/local run build:vinext
 node local/scripts/verify-subscription-api.cjs
 ```
 
-Never commit local deployment configuration, Worker secrets, database backups, or real subscription links. The public configuration template is [wrangler.example.jsonc](local/wrangler.example.jsonc). See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for contribution guidance.
+CI verifies the self-hosted app, Cloudflare types, the vinext build, and subscription API behavior under Miniflare. [CI configuration](.github/workflows/ci.yml) · [Contributing](docs/CONTRIBUTING.md)
 
-## License and source
+## Upstream and license
 
-This edition retains the upstream [GNU AGPL-3.0-only](LICENSE) license and notices, and marks its modifications. If you operate a further modified version over a network, offer the corresponding source for the **version actually running**. The UI links to this fork's source by default. Point `NEXT_PUBLIC_SOURCE_REPOSITORY_URL` to your public corresponding source repository when deploying your own modifications. See the [modification notice](NOTICE.md) and [third-party notices](docs/THIRD_PARTY_NOTICES.md).
-
-This project provides no proxy nodes or subscription service and does not guarantee the availability or legality of third-party subscriptions.
+This edition retains the upstream [GNU AGPL-3.0-only](LICENSE) license and author notices. See the [modification notice](NOTICE.md) and [third-party notices](docs/THIRD_PARTY_NOTICES.md). When operating a modified service for network users, set `NEXT_PUBLIC_SOURCE_REPOSITORY_URL` to the corresponding source of the deployed version.
