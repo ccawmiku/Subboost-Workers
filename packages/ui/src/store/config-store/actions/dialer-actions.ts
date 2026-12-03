@@ -13,11 +13,12 @@ type DialerActions = Pick<
 export function createDialerActions(
   _set: SetState,
   _get: GetState,
-  setAndGenerateConfig: SetAndGenerateConfig
+  setAndGenerateConfig: SetAndGenerateConfig,
+  makeId = (kind: string) => `${kind}-${Date.now()}`,
 ): DialerActions {
   return {
     addDialerProxyGroup: (group: Omit<DialerProxyGroup, "id">) => {
-      const id = `dialer-${Date.now()}`;
+      const id = makeId("dialer");
       setAndGenerateConfig((state) => ({
         dialerProxyGroups: [
           ...state.dialerProxyGroups,

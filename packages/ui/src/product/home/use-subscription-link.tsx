@@ -4,7 +4,6 @@ import * as React from "react";
 import { toast, ToastAction } from "@subboost/ui/components/ui/toaster";
 import type { ParsedNode } from "@subboost/core/types/node";
 import {
-  getNodeSourceIds,
   type SubscriptionSource,
   type DialerProxyGroup,
 } from "@subboost/ui/store/config-store";
@@ -12,13 +11,7 @@ import type { BuiltinRuleEdits, CustomRule, CustomProxyGroup, CustomRuleSet } fr
 import type { User } from "@subboost/ui/store/user-store";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import { captureAuthConfigHandoff } from "@subboost/ui/store/config-store/auth-handoff";
-import {
-  hasSubscriptionUserInfo,
-  mergeSubscriptionUserInfo,
-  normalizeSubscriptionUserInfo,
-  resolveSubscriptionUserInfo,
-  type SubscriptionUserInfo,
-} from "@subboost/core/subscription/subscription-userinfo";
+import { buildSubscriptionEditorPayload } from "./subscription-editor-payload";
 import {
   autoUpdateIntervalHoursToSeconds,
   autoUpdateIntervalSecondsToHours,
@@ -27,9 +20,6 @@ import {
   type AutoUpdateIntervalPolicy,
   type AutoUpdateIntervalPolicyOverride,
 } from "@subboost/core/subscription/auto-update-interval";
-import type { NodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
-import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/url-input";
-import { DEFAULT_NODE_NAME_TEMPLATE } from "@subboost/core/node-name-template";
 import { formatDateInBeijing } from "@subboost/core/time/beijing";
 import {
   useProductInteractionAdapter,
@@ -313,112 +303,17 @@ export function useSubscriptionLink({
     const savedDraftSignature = getDraftSignature(useConfigStore.getState());
 
     try {
-      const nodeNameFilter: NodeNameFilterConfig = useConfigStore.getState().nodeNameFilter;
-      const subscriptionInfo: SubscriptionUserInfo = {};
-      const sourceSubscriptionInfoById = new Map<string, SubscriptionUserInfo>();
-      for (const source of storeSources) {
-        const sourceNodes = nodes.filter((node) => getNodeSourceIds(node).includes(source.id));
-        const resolvedSourceInfo = resolveSubscriptionUserInfo(source.subscriptionUserInfo, sourceNodes);
-        if (!hasSubscriptionUserInfo(resolvedSourceInfo)) continue;
-        sourceSubscriptionInfoById.set(source.id, resolvedSourceInfo);
-        mergeSubscriptionUserInfo(subscriptionInfo, resolvedSourceInfo);
-      }
-      const hasSubscriptionInfo = hasSubscriptionUserInfo(subscriptionInfo);
-
-      const payload = {
-          name: subscriptionName,
-          templateId: appliedTemplateId,
-          autoUpdateInterval: nextAutoUpdateInterval,
-          urls: storeSources
-            .filter((s) => s.type === "url")
-            .map((s) => s.content)
-            .filter((u): u is string => typeof u === "string")
-            .map((u) => tryNormalizeSubscriptionUrlInput(u) ?? u.trim())
-            .filter(Boolean),
-          nodes,
-          ...(hasSubscriptionInfo ? { subscriptionInfo } : {}),
-          // 订阅链接存储“结构化配置 + 节点列表”用于生成配置
-          config: {
-            template,
-            appliedTemplateId,
-            smartNodeMatchingEnabled,
-            nodeNameFilter,
-            // 用于“我的订阅 → 编辑”恢复输入源（保留 YAML/节点链接/多个 URL 的顺序）
-            sources: storeSources
-            .filter((s) => typeof s?.content === "string" && s.content.trim())
-              .map((s) => {
-                const sourceSubscriptionUserInfo = normalizeSubscriptionUserInfo(
-                  sourceSubscriptionInfoById.get(s.id) ?? s.subscriptionUserInfo
-                );
-                return {
-                  id: s.id,
-                  type: s.type,
-                  content:
-                    s.type === "url"
-                      ? (tryNormalizeSubscriptionUrlInput(s.content) ?? s.content.trim())
-                      : s.content,
-                  ...(typeof s.tag === "string" && s.tag.trim() ? { tag: s.tag.trim() } : {}),
-                  nameTemplate:
-                    typeof s.nameTemplate === "string" && s.nameTemplate.trim()
-                      ? s.nameTemplate.trim()
-                      : DEFAULT_NODE_NAME_TEMPLATE,
-                  ...(hasSubscriptionUserInfo(sourceSubscriptionUserInfo)
-                    ? { subscriptionUserInfo: sourceSubscriptionUserInfo }
-                    : {}),
-                  ...(s.type === "url" && s.useProxyProviders ? { useProxyProviders: true } : {}),
-                  ...(s.type === "url" && !s.useProxyProviders && s.fetchMode === "tunnel" ? { fetchMode: "tunnel" } : {}),
-                  ...(s.type === "url" && typeof s.userinfoUrl === "string" && s.userinfoUrl.trim()
-                    ? { userinfoUrl: tryNormalizeSubscriptionUrlInput(s.userinfoUrl) ?? s.userinfoUrl.trim() }
-                    : {}),
-                  ...(s.type === "url" && typeof s.userinfoUserAgent === "string" && s.userinfoUserAgent.trim()
-                    ? { userinfoUserAgent: s.userinfoUserAgent.trim() }
-                    : {}),
-                  ...(typeof s.lastParsedTag === "string" && s.lastParsedTag.trim()
-                    ? { lastParsedTag: s.lastParsedTag.trim() }
-                    : {}),
-                  ...(typeof s.lastParsedNameTemplate === "string" && s.lastParsedNameTemplate.trim()
-                    ? { lastParsedNameTemplate: s.lastParsedNameTemplate.trim() }
-                    : {}),
-                  ...(s.type === "url"
-                    ? {
-                        lastParsedContent:
-                          typeof s.lastParsedContent === "string" && s.lastParsedContent.trim()
-                            ? (tryNormalizeSubscriptionUrlInput(s.lastParsedContent) ?? s.lastParsedContent.trim())
-                            : (tryNormalizeSubscriptionUrlInput(s.content) ?? s.content.trim()),
-                      }
-                    : typeof s.lastParsedContent === "string" && s.lastParsedContent.trim()
-                      ? { lastParsedContent: s.lastParsedContent.trim() }
-                      : {}),
-                };
-              }),
-            deletedNodeNames,
-            deletedNodes,
-            enabledGroups: enabledProxyGroups,
-            enabledRules: enabledProxyGroups,
-            hiddenProxyGroups,
-            customRules,
-            ruleOrder,
-            customProxyGroups,
-            customRuleSets,
-            builtinRuleEdits,
-            proxyGroupAdvanced: useConfigStore.getState().proxyGroupAdvanced,
-            proxyGroupAdvancedModeEnabled: Boolean(useConfigStore.getState().proxyGroupAdvancedModeEnabled),
-            moduleRuleEditWarningAccepted,
-            dialerProxyGroups,
-            proxyGroupNameOverrides,
-            proxyGroupOrder: useConfigStore.getState().proxyGroupOrder,
-            listenerPorts,
-            groupListeners: useConfigStore.getState().groupListeners,
-            dnsYaml,
-            ruleProviderBaseUrl,
-            testUrl,
-            testInterval,
-            sharedHealthChecks,
-            cnIpNoResolve,
-            experimentalCnUseCnRuleSet,
-            autoSelectStrategy: "url-test",
-          },
-        };
+      const payload = buildSubscriptionEditorPayload({
+        ...useConfigStore.getState(),
+        sources: storeSources, nodes, template, appliedTemplateId, deletedNodeNames, deletedNodes,
+        enabledProxyGroups, hiddenProxyGroups, customRules, ruleOrder, customProxyGroups, customRuleSets, builtinRuleEdits,
+        moduleRuleEditWarningAccepted, dialerProxyGroups, proxyGroupNameOverrides, listenerPorts, dnsYaml,
+        ruleProviderBaseUrl, testUrl, testInterval, sharedHealthChecks, cnIpNoResolve, experimentalCnUseCnRuleSet,
+      }, {
+        name: subscriptionName,
+        autoUpdateInterval: nextAutoUpdateInterval,
+        smartNodeMatchingEnabled,
+      });
 
       const response = await subscriptionAdapter.saveSubscription({
         isEditing: isEditingExistingSubscription,

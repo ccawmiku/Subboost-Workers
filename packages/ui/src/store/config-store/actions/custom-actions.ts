@@ -72,6 +72,7 @@ export function createCustomActions(
   _set: SetState,
   _get: GetState,
   setAndGenerateConfig: SetAndGenerateConfig,
+  makeId = (kind: string) => kind === "custom-rule" ? createCustomRuleId() : `${kind}-${Date.now()}`,
 ): CustomActions {
   return {
     addCustomRule: (rule: CustomRule) => {
@@ -79,7 +80,7 @@ export function createCustomActions(
         const nextCustomRules = [
           ...state.customRules,
           ensureCustomRuleId(
-            { ...rule, id: rule.id || createCustomRuleId() },
+            { ...rule, id: rule.id || makeId("custom-rule") },
             state.customRules.length,
           ),
         ];
@@ -96,7 +97,7 @@ export function createCustomActions(
 
         const nextRules = rules.map((rule, offset) =>
           ensureCustomRuleId(
-            { ...rule, id: rule.id || createCustomRuleId() },
+            { ...rule, id: rule.id || makeId("custom-rule") },
             state.customRules.length + offset,
           ),
         );
@@ -158,7 +159,7 @@ export function createCustomActions(
     },
 
     addCustomProxyGroup: (group: Omit<CustomProxyGroup, "id">) => {
-      const id = `custom-group-${Date.now()}`;
+      const id = makeId("custom-group");
       setAndGenerateConfig((state) => {
         const nextGroup: CustomProxyGroup = {
           id,

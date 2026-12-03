@@ -1,12 +1,13 @@
 import { withCurrentAdmin } from "@local/lib/api-auth";
 import { json } from "@local/lib/http";
+import { editorOperations } from "@local/lib/subscription-edit-schema";
 import { PROXY_GROUP_GROUP_TYPES } from "@subboost/core/types/config";
 
 export async function GET(request: Request) {
   return withCurrentAdmin(() => json({
     openapi: "3.1.0",
     info: { title: "SubBoost subscription API", version: "1.0.0",
-      description: "Uses the same read/update/refresh handlers and configuration as the browser. Read before writing. PUT config replaces the complete config object; preserve all unmodified fields. GET detail returns ETag; PUT requires If-Match. 409 means concurrent modification; 428 means missing If-Match. Never retry by overwriting a newer version." },
+      description: "Use the edit endpoint for browser-compatible operations and rule-order previews. Read before writing. PUT config replaces the complete config object; preserve all unmodified fields. GET detail returns ETag; PUT requires If-Match. 409 means concurrent modification; 428 means missing If-Match. Never retry by overwriting a newer version." },
     servers: [{ url: new URL(request.url).origin }],
     security: [{ apiKey: [] }],
     paths: {
@@ -18,6 +19,34 @@ export async function GET(request: Request) {
           requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/SubscriptionUpdate" } } } },
           responses: { "200": { description: "Saved through the frontend service; YAML regeneration scheduled" }, "400": { description: "Invalid configuration; unchanged" }, "409": { description: "Version conflict; read again" }, "428": { description: "If-Match required" } } },
       },
+      "/api/subscriptions/{id}/edit": {
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        get: { operationId: "readSubscriptionEditor", responses: { "200": {
+          description: "Editable state and generated rules in their actual evaluation order",
+          headers: { ETag: { schema: { type: "string" } } },
+        } } },
+        post: {
+          operationId: "editSubscription",
+          parameters: [{ name: "If-Match", in: "header", required: true, schema: { type: "string" } }],
+          requestBody: { required: true, content: { "application/json": { schema: {
+            type: "object", required: ["mode", "operations"], additionalProperties: false,
+            properties: {
+              mode: { enum: ["preview", "apply"] },
+              previewHash: { type: "string", pattern: "^[a-f0-9]{64}$" },
+              operations: { type: "array", minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/EditorOperation" } },
+            },
+          } } } },
+          responses: {
+            "200": { description: "Preview or saved editor state and rule changes",
+              headers: { ETag: { schema: { type: "string" } } } },
+            "400": { description: "Invalid operations; unchanged" },
+            "403": { description: "Write permission required" },
+            "409": { description: "Version or preview conflict" },
+            "413": { description: "Request exceeds 1 MiB" },
+            "428": { description: "If-Match required" },
+          },
+        },
+      },
       "/api/subscriptions/{id}/refresh": {
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         post: { operationId: "refreshSubscription", responses: { "200": { description: "Refreshed" }, "202": { description: "Background refresh queued; poll GET with jobId" } } },
@@ -27,6 +56,10 @@ export async function GET(request: Request) {
     components: {
       securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "sbk_…" } },
       schemas: {
+        EditorOperation: { oneOf: Object.entries(editorOperations).map(([action, args]) => ({
+          type: "object", required: ["action", "args"], additionalProperties: false,
+          properties: { action: { const: action }, args },
+        })) },
         SubscriptionUpdate: { type: "object", properties: {
           name: { type: "string" }, urls: { type: "array", items: { type: "string" } },
           nodes: { type: "array", items: { type: "object" }, description: "Same parsed node objects as the frontend; preserve node fields and source metadata" },

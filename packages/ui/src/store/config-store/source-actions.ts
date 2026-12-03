@@ -93,7 +93,12 @@ function filterDialerProxyGroupsByAvailableNames(
   }));
 }
 
-export function createSourceActions(set: SetState, get: GetState, setAndGenerateConfig: SetAndGenerateConfig): SourceActions {
+export function createSourceActions(
+  set: SetState,
+  get: GetState,
+  setAndGenerateConfig: SetAndGenerateConfig,
+  loadSource: typeof fetchUrlContentInBrowser = fetchUrlContentInBrowser,
+): SourceActions {
   const importOperations = new SourceImportOperationGuard(() => get().draftRevision ?? 0);
   const discardStaleSingle = (operation: SingleSourceImportOperation): boolean => {
     if (importOperations.isSingleCurrent(get().sources, operation)) return false;
@@ -288,7 +293,7 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
 
         // 如果是 url，需要先获取内容
         if (source.type === "url") {
-          const fetched = await fetchUrlContentInBrowser(source.content, {
+          const fetched = await loadSource(source.content, {
             userinfoUrl: source.userinfoUrl,
             userinfoUserAgent: source.userinfoUserAgent,
             ...(source.fetchMode === "tunnel" ? { fetchMode: "tunnel" } : {}),
@@ -481,7 +486,7 @@ export function createSourceActions(set: SetState, get: GetState, setAndGenerate
           // 如果是 url，需要先获取内容
           if (source.type === "url") {
             try {
-              const fetched = await fetchUrlContentInBrowser(source.content, {
+              const fetched = await loadSource(source.content, {
                 userinfoUrl: source.userinfoUrl,
                 userinfoUserAgent: source.userinfoUserAgent,
                 ...(source.fetchMode === "tunnel" ? { fetchMode: "tunnel" } : {}),

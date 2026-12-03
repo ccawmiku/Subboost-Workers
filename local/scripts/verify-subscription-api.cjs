@@ -238,6 +238,44 @@ process.chdir(path.resolve(__dirname, "../.."));
     const roAuth = { ...serviceHeader, Authorization: `Bearer ${ro.body.key}` };
     assert.equal((await call(url, "GET", undefined, roAuth)).status, 200);
     assert.equal((await call(url, "PUT", { name: "not allowed" }, { ...roAuth, "If-Match": latest.headers.get("etag") })).status, 403);
+    const editPath = url + "/edit";
+    assert.equal((await call(editPath, "GET", undefined, serviceHeader)).status, 403);
+    const editor = await call(editPath, "GET", undefined, roAuth);
+    assert.equal(editor.status, 200);
+    assert.equal(editor.headers.get("etag"), latest.headers.get("etag"));
+    assert.equal(editor.body.editor.rules.at(-1).text.split(",")[0], "MATCH");
+    const versionedAuth = { ...auth, "If-Match": editor.headers.get("etag") };
+    const editBody = {
+      mode: "preview",
+      operations: [
+        { action: "addCustomRules", args: [[
+          { id: "runtime-exact", type: "DOMAIN", value: "app.example.test", target: "DIRECT" },
+          { id: "runtime-suffix", type: "DOMAIN-SUFFIX", value: "example.test", target: "REJECT" },
+        ]] },
+        { action: "moveRules", args: [["custom-rule:runtime-suffix"], { before: "custom-rule:runtime-exact" }] },
+        { action: "setMixedPort", args: [7899] },
+      ],
+    };
+    assert.equal((await call(editPath, "POST", editBody, auth)).status, 428);
+    assert.equal((await call(editPath, "POST", editBody, { ...roAuth, "If-Match": editor.headers.get("etag") })).status, 403);
+    const preview = await call(editPath, "POST", editBody, versionedAuth);
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.headers.get("etag"), editor.headers.get("etag"));
+    assert.deepEqual(preview.body.ruleShadowWarnings, [{ rule: "custom-rule:runtime-exact", earlierRule: "custom-rule:runtime-suffix" }]);
+    assert.equal((await call(editPath, "GET", undefined, userCookie)).body.editor.customRules.length, 0);
+    assert.equal((await call(editPath, "POST", { ...editBody, mode: "apply", previewHash: "f".repeat(64) }, versionedAuth)).status, 409);
+    const applied = await call(editPath, "POST", { ...editBody, mode: "apply", previewHash: preview.body.previewHash }, versionedAuth);
+    assert.equal(applied.status, 200, JSON.stringify(applied.body));
+    assert.notEqual(applied.headers.get("etag"), editor.headers.get("etag"));
+    assert.deepEqual(applied.body.editor.rules, preview.body.editor.rules);
+    assert.equal((await call(editPath, "POST", { ...editBody, mode: "apply" }, versionedAuth)).status, 409);
+    const updated = await call(url, "GET", undefined, userCookie);
+    assert.equal(updated.body.subscription.config.mixedPort, 7899);
+    assert.equal(updated.body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
+    const orderedYaml = await call(`/sub/${encodeURIComponent(subToken)}/config.yaml`);
+    assert.ok(orderedYaml.body.includes("mixed-port: 7899"));
+    assert.ok(orderedYaml.body.indexOf("DOMAIN-SUFFIX,example.test,REJECT") < orderedYaml.body.indexOf("DOMAIN,app.example.test,DIRECT"));
+
     const revoked = await call("/api/settings/api-keys/" + keyResult.body.metadata.id, "DELETE", undefined, browserHeaders);
     assert.equal(revoked.status, 200);
     assert.equal((await call(url, "GET", undefined, auth)).status, 401);

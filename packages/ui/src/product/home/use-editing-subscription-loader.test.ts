@@ -542,7 +542,6 @@ describe("useEditingSubscriptionLoader", () => {
   });
 
   it("rebuilds config sources with stable and candidate ids", async () => {
-    vi.spyOn(Date, "now").mockReturnValue(1700000000000);
     const options = makeOptions({
       loadSubscription: vi.fn(async () =>
         response(200, {
@@ -582,7 +581,7 @@ describe("useEditingSubscriptionLoader", () => {
 
     expect(options.setStoreSources).toHaveBeenCalledWith([
       expect.objectContaining({
-        id: "sub-src-1700000000000-0",
+        id: "sub-src-1",
         type: "url",
         content: "https://b.example/sub",
         lastParsedContent: "https://b.example/last",
@@ -590,18 +589,18 @@ describe("useEditingSubscriptionLoader", () => {
         lastParsedNameTemplate: "{name}",
       }),
       expect.objectContaining({
-        id: "sub-src-1700000000000-1",
+        id: "sub-src-2",
         type: "url",
         content: "https://a.example/sub",
         lastParsedContent: "https://a.example/sub",
       }),
       expect.objectContaining({
-        id: "sub-src-1700000000000-2",
+        id: "sub-src-3",
         type: "yaml",
         content: "proxies: []",
       }),
       expect.objectContaining({
-        id: "sub-src-1700000000000-3",
+        id: "sub-src-4",
         type: "nodes",
         content: "ss://node",
       }),
