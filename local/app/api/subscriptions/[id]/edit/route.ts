@@ -63,8 +63,13 @@ export async function POST(request: Request, { params }: RouteContext) {
       return apiError("The edit no longer matches its preview. Generate a new preview.", "CONFLICT", 409);
     }
 
+    if (!changed) {
+      const { urls: _urls, nodes: _nodes, config: _config, subscriptionInfo: _info, ...summary } = subscription;
+      return editorResponse({ ...preview, changed, subscription: withRequestSubscriptionLinks(summary, request) }, subscription.updatedAt);
+    }
+
     try {
-      const updated = changed ? await updateSubscription(admin.id, id, changes, subscription.updatedAt) : subscription;
+      const updated = await updateSubscription(admin.id, id, changes, subscription.updatedAt);
       if (!updated) return apiError("Subscription not found.", "NOT_FOUND", 404);
       return editorResponse({ ...preview, changed, subscription: withRequestSubscriptionLinks(updated, request) }, updated.updatedAt);
     } catch (error) {

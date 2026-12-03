@@ -198,7 +198,10 @@ describe("editor route", () => {
     expect(applied.headers.get("etag")).toBe('"next"');
     expect(mocks.update).toHaveBeenCalledWith("owner", "id", { name: "Edited" }, version);
     const noop = await post({ mode: "apply", operations: [{ action: "setSubscription", args: [{ name: original.name }] }] });
-    expect((await noop.json()).changed).toBe(false);
+    const noOpResult = await noop.json();
+    expect(noOpResult.changed).toBe(false);
+    expect(noOpResult.subscription).not.toHaveProperty("nodes");
+    expect(noOpResult.subscription).not.toHaveProperty("config");
     expect(mocks.update).toHaveBeenCalledTimes(1);
   });
 
