@@ -7,9 +7,10 @@ import { Bot, Eye, Home, Library, Settings2, User, type LucideIcon } from "lucid
 import { cn } from "@subboost/ui/lib/utils";
 import { zeroRightClassName } from "react-remove-scroll-bar";
 import { useUserStore } from "@subboost/ui/store/user-store";
+import { activeNavigationHref, informationNodesNavItem } from "./navigation-items";
 
 type MobileNavItem = {
-  id: "config" | "preview" | "ai" | "dashboard" | "home" | "templates";
+  id: "config" | "preview" | "ai" | "dashboard" | "home" | "templates" | "information-nodes";
   href: string;
   label: string;
   icon: LucideIcon;
@@ -45,11 +46,16 @@ export function MobileNav({ mode = "default" }: { mode?: "default" | "local" }) 
 
   const isHome = pathname === "/";
   const items = mode === "local" ? localMobileNavItems : defaultMobileNavItems;
-  const visibleItems = user ? items : items.filter((i) => !i.authOnly);
+  const permittedItems = user ? items : items.filter((item) => !item.authOnly);
+  const visibleItems: MobileNavItem[] = mode === "local" && user?.informationNodesEnabled
+    ? [...permittedItems, informationNodesNavItem]
+    : permittedItems;
+  const activeHref = activeNavigationHref(pathname, visibleItems);
 
   // 只在移动端显示
   return (
     <nav
+      aria-label="底部导航"
       className={cn(
         "fixed bottom-0 left-0 right-0 z-50 md:hidden border-t border-ink/5 bg-header backdrop-blur-xl",
         zeroRightClassName
@@ -57,17 +63,13 @@ export function MobileNav({ mode = "default" }: { mode?: "default" | "local" }) 
     >
       <div className="flex items-center justify-around h-16">
         {visibleItems.map((item) => {
-          const isAnchor = Boolean(item.hash);
-          const isActive = isAnchor
-            ? isHome && activeHash === item.hash
-            : item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
+          const isActive = item.hash ? isHome && activeHash === item.hash : item.href === activeHref;
 
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? (item.hash ? "location" : "page") : undefined}
               onClick={(event) => {
                 if (item.hash && isHome) {
                   event.preventDefault();

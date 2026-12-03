@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   links: [] as any[],
   pathname: "/",
-  userState: { user: null as null | { id?: string } },
+  userState: { user: null as null | { id?: string; informationNodesEnabled?: boolean } },
 }));
 
 const stateMock = vi.hoisted(() => ({
@@ -48,6 +48,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("lucide-react", () => ({
+  Info: () => null,
   Bot: () => React.createElement("span", null, "bot"),
   Eye: () => React.createElement("span", null, "eye"),
   Home: () => React.createElement("span", null, "home"),
@@ -140,6 +141,20 @@ describe("MobileNav", () => {
     result = renderMobileNav({ mode: "local" });
     expect(result.html).toContain("订阅");
     expect(result.links.some((link) => link.href === "/dashboard")).toBe(true);
+  });
+
+  it("adds and highlights information nodes only in the enabled local navigation", () => {
+    mocks.pathname = "/dashboard/information-nodes";
+    mocks.userState = { user: { id: "u1", informationNodesEnabled: true } };
+
+    const result = renderMobileNav({ mode: "local" });
+    expect(result.html).toContain("信息节点");
+    expect(result.links.filter((link) => link["aria-current"] === "page").map((link) => link.href))
+      .toEqual(["/dashboard/information-nodes"]);
+    expect(renderMobileNav().html).not.toContain("信息节点");
+
+    mocks.userState = { user: { id: "u1" } };
+    expect(renderMobileNav({ mode: "local" }).html).not.toContain("信息节点");
   });
 
   it("syncs active hash from the browser and unregisters the listener", () => {

@@ -21,6 +21,7 @@ export interface User {
   aiAssistantEnabled: boolean;
   isAdmin: boolean;
   tunnelSourceImport?: boolean;
+  informationNodesEnabled?: boolean;
   isBanned: boolean;
   bannedUntil?: string | null;
   banReason?: string | null;
