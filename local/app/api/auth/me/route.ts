@@ -20,7 +20,7 @@ export async function GET() {
     user: admin
       ? {
           id: admin.id,
-          ...(mode.cloudflareAccess ? { tunnelSourceImport: true } : {}),
+          ...(mode.cloudflareAccess ? { tunnelSourceImport: true, informationNodesEnabled: true } : {}),
           username: admin.username,
           ...(admin.email ? { email: admin.email } : {}),
           name: admin.username,

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   links: [] as any[],
   userMenuProps: [] as any[],
   pathname: "/",
-  userState: { user: null as null | { isAdmin?: boolean; isBanned?: boolean } },
+  userState: { user: null as null | { isAdmin?: boolean; isBanned?: boolean; informationNodesEnabled?: boolean } },
   configState: { draft: "state" },
   captureAuthConfigHandoff: vi.fn(),
 }));
@@ -51,6 +51,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("lucide-react", () => ({
+  Info: () => null,
   Home: () => React.createElement("span", null, "home-icon"),
   LayoutDashboard: () => React.createElement("span", null, "dashboard-icon"),
   Library: () => React.createElement("span", null, "library-icon"),
@@ -155,6 +156,19 @@ describe("Header", () => {
     expect(mocks.links.some((link) => link.href === adminPath)).toBe(false);
   });
 
+  it("selects the information nodes link instead of subscriptions in both header menus", () => {
+    mocks.pathname = "/dashboard/information-nodes";
+    mocks.userState = { user: { informationNodesEnabled: true } };
+
+    expect(renderHeader({ mode: "local" }, true)).toContain("信息节点");
+    expect(mocks.links.filter((link) => link["aria-current"] === "page").map((link) => link.href))
+      .toEqual(["/dashboard/information-nodes", "/dashboard/information-nodes"]);
+    expect(renderHeader()).not.toContain("信息节点");
+
+    mocks.userState = { user: {} };
+    expect(renderHeader({ mode: "local" }, true)).not.toContain("信息节点");
+  });
+
   it("renders a linked new release badge outside the home link", () => {
     const releaseUrl = "https://github.com/SubBoost/subboost/releases/tag/v9.8.7";
     const html = renderHeader({
@@ -217,7 +231,7 @@ describe("Header", () => {
   ] as const)("uses the tablet menu only for visible privileged navigation: $mode / $user", ({ mode, user, tabletMenu }) => {
     mocks.userState = { user };
     const html = renderHeader({ mode, privilegedMenuItem: { href: adminPath, label: "管理" } as any }, true);
-    const desktop = html.match(/<nav class="([^"]+)"/)?.[1];
+    const desktop = html.match(/<nav aria-label="主导航" class="([^"]+)"/)?.[1];
     const mobile = html.match(/id="subboost-mobile-navigation" class="([^"]+)"/)?.[1];
     expect(desktop).toContain(tabletMenu ? "lg:flex" : "md:flex");
     expect(desktop).not.toContain(tabletMenu ? "md:flex" : "lg:flex");

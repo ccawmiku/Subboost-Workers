@@ -116,9 +116,27 @@ test("reports, aggregates, imports and refreshes stable information nodes", asyn
     data: { name: "Cross-origin" },
   })).status()).toBe(403);
 
-  await page.goto("/dashboard/settings");
-  await page.getByRole("link", { name: "信息节点", exact: true }).click();
+  await page.goto("/");
+  const isMobile = testInfo.project.name === "mobile";
+  const headerNav = page.getByRole("navigation", { name: isMobile ? "移动端主导航" : "主导航", exact: true });
+  const infoLink = headerNav.getByRole("link", { name: "信息节点", exact: true });
+  const openMenu = page.getByRole("button", { name: "打开导航菜单" });
+  if (isMobile) await openMenu.click();
+  await expect(headerNav.getByRole("link")).toHaveText(["首页", "我的订阅", "模板库", "信息节点"]);
+  await infoLink.click();
   await expect(page.getByRole("heading", { name: "信息节点", exact: true })).toBeVisible();
+  if (isMobile) await openMenu.click();
+  await expect(headerNav.locator('a[aria-current="page"]')).toHaveText("信息节点");
+
+  if (isMobile) {
+    await page.getByRole("button", { name: "关闭导航菜单" }).click();
+    const bottomNav = page.getByRole("navigation", { name: "底部导航", exact: true });
+    await expect(bottomNav.getByRole("link")).toHaveText(["首页", "订阅", "模板", "信息节点"]);
+    await expect(bottomNav.locator('a[aria-current="page"]')).toHaveText("信息节点");
+    await bottomNav.getByRole("link", { name: "首页", exact: true }).click();
+    await bottomNav.getByRole("link", { name: "信息节点", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "信息节点", exact: true })).toBeVisible();
+  }
 
   const sourceA = await createReportingSource(page, origin, sourceNameA);
   const sourceB = await createReportingSource(page, origin, sourceNameB, "0.084");

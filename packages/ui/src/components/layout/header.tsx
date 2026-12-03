@@ -22,6 +22,7 @@ import { ThemeToggle } from "@subboost/ui/components/layout/theme-toggle";
 import { captureAuthConfigHandoff } from "@subboost/ui/store/config-store/auth-handoff";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import { useUserStore } from "@subboost/ui/store/user-store";
+import { activeNavigationHref, informationNodesNavItem, isNavigationPathActive } from "./navigation-items";
 
 type HeaderMode = "default" | "local";
 
@@ -50,15 +51,6 @@ const defaultNavItems: NavItem[] = [
   ...sharedNavItems,
   { href: "/faq", label: "FAQ", icon: HelpCircle },
 ];
-
-const localNavItems: NavItem[] = [
-  ...sharedNavItems,
-];
-
-function isNavItemActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 function BrandBadge({ badge, tone = "default" }: { badge: HeaderBrandBadge; tone?: "default" | "new" | "cloudflare" }) {
   const className = cn(
@@ -121,8 +113,12 @@ export function Header({
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const { user } = useUserStore();
   const canShowPrivilegedItem = Boolean(privilegedMenuItem && user?.isAdmin && !user.isBanned);
-  const navItems = mode === "local" ? localNavItems : defaultNavItems;
-  const visibleNavItems = user ? navItems : navItems.filter((i) => !i.authOnly);
+  const navItems = mode === "local" ? sharedNavItems : defaultNavItems;
+  const permittedNavItems = user ? navItems : navItems.filter((item) => !item.authOnly);
+  const visibleNavItems = mode === "local" && user?.informationNodesEnabled
+    ? [...permittedNavItems, informationNodesNavItem]
+    : permittedNavItems;
+  const activeHref = activeNavigationHref(pathname, visibleNavItems);
   const showPrivilegedLink = mode === "default";
   const visiblePrivilegedItem = showPrivilegedLink && canShowPrivilegedItem ? privilegedMenuItem : null;
   const tabletMenu = Boolean(visiblePrivilegedItem);
@@ -156,13 +152,14 @@ export function Header({
           </div>
 
           {/* Desktop Navigation */}
-          <nav className={cn("hidden items-center rounded-full border border-seg-track-border bg-seg-track p-1 shadow-(--seg-track-shadow)", tabletMenu ? "lg:flex" : "md:flex")}>
+          <nav aria-label="主导航" className={cn("hidden items-center rounded-full border border-seg-track-border bg-seg-track p-1 shadow-(--seg-track-shadow)", tabletMenu ? "lg:flex" : "md:flex")}>
             {visibleNavItems.map((item) => {
-              const isActive = isNavItemActive(pathname, item.href);
+              const isActive = item.href === activeHref;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition-all duration-200",
                     isActive
@@ -180,7 +177,7 @@ export function Header({
                 href={visiblePrivilegedItem.href}
                 className={cn(
                   "ml-1 inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition-all duration-200",
-                  isNavItemActive(pathname, visiblePrivilegedItem.href)
+                  isNavigationPathActive(pathname, visiblePrivilegedItem.href)
                     ? "border border-indigo-500/30 bg-indigo-500/15 text-indigo-200 shadow-[0_10px_30px_rgba(79,70,229,0.18)]"
                     : "text-privileged-nav-fg hover:bg-indigo-500/10 hover:text-indigo-200"
                 )}
@@ -219,13 +216,14 @@ export function Header({
         {/* Mobile Navigation */}
         {mobileMenuOpen && (
           <div id="subboost-mobile-navigation" className={cn("border-t border-ink/10 py-4", tabletMenu ? "lg:hidden" : "md:hidden")}>
-            <nav className="flex flex-col gap-1">
+            <nav aria-label="移动端主导航" className="flex flex-col gap-1">
               {visibleNavItems.map((item) => {
-                const isActive = isNavItemActive(pathname, item.href);
+                const isActive = item.href === activeHref;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
                       "flex items-center gap-3 px-4 py-3 rounded-lg text-sm transition-colors",
@@ -245,7 +243,7 @@ export function Header({
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
                     "flex items-center gap-3 px-4 py-3 rounded-lg text-sm transition-colors",
-                    isNavItemActive(pathname, visiblePrivilegedItem.href)
+                    isNavigationPathActive(pathname, visiblePrivilegedItem.href)
                       ? "text-indigo-400 bg-indigo-500/10"
                       : "text-privileged-nav-mobile-fg hover:text-indigo-400 hover:bg-ink/5"
                   )}
