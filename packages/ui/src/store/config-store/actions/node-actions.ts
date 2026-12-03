@@ -1,4 +1,5 @@
 import type { ParsedNode } from "@subboost/core/types/node";
+import { reconcileNodeNameReferences } from "@subboost/core/subscription/node-name-references";
 import { formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
 import type { ConfigActions } from "../definitions";
 import { makeUniqueName } from "../definitions";
@@ -17,6 +18,13 @@ type NodeActions = Pick<
   | "setListenerPort"
   | "bulkSetListenerPorts"
 >;
+
+function remapGroupMembers(state: ReturnType<GetState>, nodes: ParsedNode[], renameMap: Map<string, string>) {
+  return reconcileNodeNameReferences({
+    proxyGroupAdvanced: state.proxyGroupAdvanced,
+    customProxyGroups: state.customProxyGroups,
+  }, { nodes, renameMap });
+}
 
 export function createNodeActions(
   set: SetState,
@@ -223,12 +231,13 @@ export function createNodeActions(
           return out;
         };
 
+        const nodes = state.nodes.map((n) => {
+          if (n.name !== nodeName) return n;
+          return { ...n, name: finalName, _originName: originName };
+        });
         return {
-          nodes: state.nodes.map((n) => {
-            if (n.name !== nodeName) return n;
-            const rec = n as unknown as Record<string, unknown>;
-            return { ...rec, name: finalName, _originName: originName } as unknown as ParsedNode;
-          }),
+          nodes,
+          ...remapGroupMembers(state, nodes, new Map([[nodeName, finalName]])),
           listenerPorts: (() => {
             const port = state.listenerPorts[nodeName];
             if (typeof port !== "number") return state.listenerPorts;
@@ -322,16 +331,18 @@ export function createNodeActions(
           }
           return out;
         };
+        const nodes = state.nodes.map((n) => {
+          if (n.name !== oldName) return n;
+          const record = n as unknown as Record<string, unknown>;
+          const originName =
+            typeof record["_originName"] === "string" && record["_originName"].trim()
+              ? String(record["_originName"])
+              : oldName;
+          return { ...n, name: finalName, _originName: originName };
+        });
         return {
-          nodes: state.nodes.map((n) => {
-            if (n.name !== oldName) return n;
-            const record = n as unknown as Record<string, unknown>;
-            const originName =
-              typeof record["_originName"] === "string" && record["_originName"].trim()
-                ? String(record["_originName"])
-                : oldName;
-            return { ...record, name: finalName, _originName: originName } as unknown as ParsedNode;
-          }),
+          nodes,
+          ...remapGroupMembers(state, nodes, new Map([[oldName, finalName]])),
           listenerPorts: (() => {
             const port = state.listenerPorts[oldName];
             if (typeof port !== "number") return state.listenerPorts;
@@ -404,19 +415,9 @@ export function createNodeActions(
           return { ...record, name: next, _originName: originName } as unknown as ParsedNode;
         });
 
-        const nextListenerPorts = (() => {
-          if (!state.listenerPorts || typeof state.listenerPorts !== "object") return state.listenerPorts;
-          let changed = false;
-          const out: Record<string, number> = { ...state.listenerPorts };
-          finalMap.forEach((nextName, oldName) => {
-            const port = out[oldName];
-            if (typeof port !== "number") return;
-            delete out[oldName];
-            out[nextName] = port;
-            changed = true;
-          });
-          return changed ? out : state.listenerPorts;
-        })();
+        const nextListenerPorts = state.listenerPorts && typeof state.listenerPorts === "object"
+          ? Object.fromEntries(Object.entries(state.listenerPorts).map(([name, port]) => [finalMap.get(name) ?? name, port]))
+          : state.listenerPorts;
 
         const nextDialerProxyGroups = state.dialerProxyGroups.map((g) => ({
           ...g,
@@ -426,6 +427,7 @@ export function createNodeActions(
 
         return {
           nodes: nextNodes,
+          ...remapGroupMembers(state, nextNodes, finalMap),
           listenerPorts: nextListenerPorts,
           dialerProxyGroups: nextDialerProxyGroups,
         };

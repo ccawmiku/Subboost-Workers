@@ -158,7 +158,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
         <a href="/api/subscriptions/schema" target="_blank" rel="noreferrer" className="inline-block text-xs text-fg-70 underline">
           打开 AI 接口说明（OpenAPI）
         </a>
-        <p className="text-xs text-fg-50">接口：GET /api/subscriptions；GET / PUT /api/subscriptions/:id；POST /api/subscriptions/:id/refresh。认证：Authorization: Bearer &lt;API Key&gt;。修改需带读取时返回的 ETag（If-Match）。</p>
+        <p className="text-xs text-fg-50">AI 可通过订阅的 /edit 接口读取规则顺序、预览并保存编辑。使用 Bearer API Key，提交时在 If-Match 中带上读取时返回的 ETag。</p>
       </CardContent>
     </Card>
   );

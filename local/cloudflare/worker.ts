@@ -23,6 +23,8 @@ import { serveInformationReport } from "./information-report";
 import type { CloudflareEnv } from "./env";
 import { authenticateSubscriptionApiKey } from "../src/lib/subscription-api-keys";
 
+import { isApiKeyEligibleSubscriptionRoute } from "../src/lib/subscription-api-routes";
+
 const RETIRED_ROUTES = new Set([
   "/api/auth/login",
   "/api/auth/password",
@@ -37,16 +39,6 @@ function jsonResponse(body: Record<string, unknown>, status: number): Response {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
-}
-
-function isApiKeyEligibleSubscriptionRoute(method: string, pathname: string): boolean {
-  if (method === "GET" && /^\/api\/subscriptions(?:\/(?:schema|[^/]+(?:\/refresh)?))?$/.test(pathname)) {
-    return true;
-  }
-  if (method === "PUT" && /^\/api\/subscriptions\/[^/]+$/.test(pathname)) {
-    return true;
-  }
-  return method === "POST" && /^\/api\/subscriptions\/[^/]+\/refresh$/.test(pathname);
 }
 
 function isBearerApiKeyHeader(authorization: string | null): boolean {

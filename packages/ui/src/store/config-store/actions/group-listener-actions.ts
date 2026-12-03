@@ -11,7 +11,8 @@ function isSameTarget(a: GroupListenerTarget, b: GroupListenerTarget): boolean {
 export function createGroupListenerActions(
   _set: SetState,
   _get: GetState,
-  setAndGenerateConfig: SetAndGenerateConfig
+  setAndGenerateConfig: SetAndGenerateConfig,
+  makeId = (kind: string) => `${kind}-${Date.now()}`,
 ): GroupListenerActions {
   return {
     // 每个策略组最多一个监听端口：config 为 null 时移除，否则新建或原位更新
@@ -26,7 +27,7 @@ export function createGroupListenerActions(
         }
 
         const binding = {
-          id: existing[0]?.id ?? `group-listener-${Date.now()}`,
+          id: existing[0]?.id ?? makeId("group-listener"),
           target,
           port: config.port,
           ...(config.enabled === false ? { enabled: false as const } : {}),

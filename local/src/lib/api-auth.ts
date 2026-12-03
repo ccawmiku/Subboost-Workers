@@ -1,5 +1,6 @@
 import { getCurrentAdmin, type CurrentAdmin } from "@local/lib/auth";
 import { apiError } from "@local/lib/http";
+import { isApiKeyEligibleSubscriptionRoute } from "./subscription-api-routes";
 
 type AdminResponseHandler = (admin: CurrentAdmin) => Response | Promise<Response>;
 
@@ -16,10 +17,9 @@ export async function withCurrentAdmin(handler: AdminResponseHandler, subscripti
   const authorization = subscriptionRequest?.headers.get("authorization") || "";
   if (subscriptionRequest && /^Bearer\s+sbk_/i.test(authorization)) {
     const path = new URL(subscriptionRequest.url).pathname;
-    const allowed = subscriptionRequest.method === "GET" && /^\/api\/subscriptions(?:\/[^/]+(?:\/refresh)?)?$/.test(path)
-      || subscriptionRequest.method === "PUT" && /^\/api\/subscriptions\/[^/]+$/.test(path)
-      || subscriptionRequest.method === "POST" && /^\/api\/subscriptions\/[^/]+\/refresh$/.test(path);
-    if (!allowed) return apiError("API Key cannot perform this operation.", "FORBIDDEN", 403);
+    if (!isApiKeyEligibleSubscriptionRoute(subscriptionRequest.method, path)) {
+      return apiError("API Key cannot perform this operation.", "FORBIDDEN", 403);
+    }
     const { authenticateSubscriptionApiKey } = await import("./subscription-api-keys");
     const identity = await authenticateSubscriptionApiKey(subscriptionRequest);
     if (!identity) return localAdminRequiredResponse();

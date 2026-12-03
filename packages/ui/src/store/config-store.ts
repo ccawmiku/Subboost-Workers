@@ -6,16 +6,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { ConfigActions, ConfigState } from "./config-store/definitions";
 import { initialState } from "./config-store/definitions";
-import { computeGeneratedYamlResult } from "./config-store/generated-yaml";
-import { createSourceActions } from "./config-store/source-actions";
-import { createNodeActions } from "./config-store/actions/node-actions";
-import { createTemplateActions } from "./config-store/actions/template-actions";
-import { createCustomActions } from "./config-store/actions/custom-actions";
-import { createProxyGroupActions } from "./config-store/actions/proxy-group-actions";
-import { createDialerActions } from "./config-store/actions/dialer-actions";
-import { createSettingsActions } from "./config-store/actions/settings-actions";
-import { createGroupListenerActions } from "./config-store/actions/group-listener-actions";
-import { createHistoryActions } from "./config-store/actions/history-actions";
+import { createEditorActions } from "./config-store/editor-actions";
 import {
   CONFIG_DRAFT_GUEST_STORAGE_NAME,
   CONFIG_DRAFT_STORAGE_VERSION,
@@ -49,38 +40,7 @@ const configDraftStorage = createSafeConfigDraftStorage();
 
 export const useConfigStore = create<ConfigState & ConfigActions>()(
   persist<ConfigState & ConfigActions, [], [], Partial<ConfigState>>(
-    (set, get) => {
-      type StoreState = ConfigState & ConfigActions;
-
-      const setAndGenerateConfig = (
-        updater: (state: StoreState) => Partial<StoreState> | StoreState
-      ) => {
-        set((state) => {
-          const patch = updater(state);
-          if (patch === state) return state;
-
-          const next = { ...state, ...(patch as Partial<StoreState>) } as StoreState;
-          const { yaml, error } = computeGeneratedYamlResult(next);
-
-          if (yaml === next.generatedYaml && error === next.generatedYamlError) return patch as Partial<StoreState>;
-          return { ...(patch as Partial<StoreState>), generatedYaml: yaml, generatedYamlError: error };
-        });
-      };
-
-      return {
-        ...initialState,
-
-        ...createSourceActions(set, get, setAndGenerateConfig),
-        ...createNodeActions(set, get, setAndGenerateConfig),
-        ...createTemplateActions(set, get, setAndGenerateConfig),
-        ...createCustomActions(set, get, setAndGenerateConfig),
-        ...createProxyGroupActions(set, get, setAndGenerateConfig),
-        ...createDialerActions(set, get, setAndGenerateConfig),
-        ...createSettingsActions(set, get, setAndGenerateConfig),
-        ...createGroupListenerActions(set, get, setAndGenerateConfig),
-        ...createHistoryActions(set, get),
-      };
-    },
+    (set, get) => ({ ...initialState, ...createEditorActions(set, get) }),
     {
       name: CONFIG_DRAFT_GUEST_STORAGE_NAME,
       version: CONFIG_DRAFT_STORAGE_VERSION,
