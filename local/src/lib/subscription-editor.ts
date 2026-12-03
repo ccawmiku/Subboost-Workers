@@ -5,6 +5,7 @@ import { SubscriptionImportError, sanitizePublicErrorText } from "@subboost/core
 import type { CustomRule } from "@subboost/core/types/config";
 import { buildSubscriptionEditorPayload } from "@subboost/ui/product/home/subscription-editor-payload";
 import { hydrateSubscriptionEditor } from "@subboost/ui/product/home/subscription-editor-state";
+import { isSourcePendingImport, markSourceAsPendingImport } from "@subboost/ui/product/subscription/source-import-state";
 import { createEditorActions } from "@subboost/ui/store/config-store/editor-actions";
 import { getGeneratedPolicyTargetContext } from "@subboost/ui/store/config-store/generated-policy-targets";
 import type { StoreState, SetState } from "@subboost/ui/store/config-store/store-types";
@@ -71,9 +72,11 @@ function editorSnapshot(state: StoreState, rules: GeneratedRuleEntry[]) {
   return {
     rules, storedRuleOrder: state.ruleOrder, builtinRuleEdits: state.builtinRuleEdits,
     customRules: state.customRules, customRuleSets: state.customRuleSets,
-    sources: state.sources.filter((source) => source.content.trim()).map(({ id, type, name, tag, nodeCount }) => ({
-      id, type, name, tag, nodeCount,
-    })),
+    sources: state.sources.filter((source) => source.content.trim()).map((source) => {
+      const { id, type, name, tag, nodeCount } = source;
+      const pendingImport = isSourcePendingImport(source);
+      return { id, type, name, tag, pendingImport, ...(!pendingImport ? { nodeCount } : {}) };
+    }),
     nodes: state.nodes.map(({ name, type }) => ({ name, type })),
     customProxyGroups: state.customProxyGroups, dialerProxyGroups: state.dialerProxyGroups,
     enabledProxyGroups: state.enabledProxyGroups, proxyGroupAdvanced: state.proxyGroupAdvanced,
@@ -127,11 +130,9 @@ function mergeSources(current: SubscriptionSource[], sources: SubscriptionSource
       previous.tag === source.tag && previous.nameTemplate === source.nameTemplate &&
       previous.useProxyProviders === source.useProxyProviders && previous.fetchMode === source.fetchMode &&
       previous.userinfoUrl === source.userinfoUrl && previous.userinfoUserAgent === source.userinfoUserAgent;
-    const { lastParsedContent, lastParsedTag, lastParsedNameTemplate, subscriptionUserInfo } = previous;
-    return {
-      lastParsedContent, lastParsedTag, lastParsedNameTemplate, subscriptionUserInfo,
-      parsed: sameSource && previous.parsed, nodeCount: previous.nodeCount, ...source,
-    };
+    const { lastParsedContent, lastParsedTag, lastParsedNameTemplate, subscriptionUserInfo, parsed, nodeCount } = previous;
+    const next = { lastParsedContent, lastParsedTag, lastParsedNameTemplate, subscriptionUserInfo, parsed, nodeCount, ...source };
+    return sameSource ? next : markSourceAsPendingImport(next);
   });
 }
 
@@ -199,10 +200,9 @@ async function runCommand(get: () => StoreState, meta: Metadata, command: Editor
       return;
     case "upsertSource": {
       const source = first as SubscriptionSource;
-      const activeSources = state.sources.filter((item) => item.content.trim());
-      const exists = activeSources.some((item) => item.id === source.id);
+      const exists = state.sources.some((item) => item.id === source.id);
       state.setSources(mergeSources(state.sources, exists
-        ? activeSources.map((item) => item.id === source.id ? source : item) : [...activeSources, source]));
+        ? state.sources.map((item) => item.id === source.id ? source : item) : [...state.sources, source]));
       return;
     }
     case "removeSource":
@@ -211,10 +211,13 @@ async function runCommand(get: () => StoreState, meta: Metadata, command: Editor
       return;
     case "setSourceOrder": {
       const order = first as string[];
-      if (order.length !== state.sources.filter((source) => source.content.trim()).length || new Set(order).size !== order.length) {
-        throw new Error("Supply each source ID once.");
+      const active = new Map(state.sources.filter((source) => source.content.trim()).map((source) => [source.id, source]));
+      if (order.length !== active.size || new Set(order).size !== order.length || order.some((id) => !active.has(id))) {
+        throw new Error("Supply each active source ID once.");
       }
-      state.setSources(order.map((id) => requireSource(state, id)));
+      let position = 0;
+      state.setSources(state.sources.map((source) =>
+        source.content.trim() ? active.get(order[position++])! : source));
       return;
     }
     case "parseSingleSource": {
@@ -290,7 +293,7 @@ export async function prepareSubscriptionEdit(subscription: SubscriptionDetail, 
   for (const [index, command] of commands.entries()) {
     try {
       await runCommand(get, meta, command);
-      if (get().sources.length > 10) throw new Error("A subscription can have at most 10 sources.");
+      if (get().sources.filter((source) => source.content.trim()).length > 10) throw new Error("A subscription can have at most 10 sources.");
       if (get().nodes.length > MAX_NODES_PER_SUBSCRIPTION) {
         throw new Error(`Node count cannot exceed ${MAX_NODES_PER_SUBSCRIPTION}.`);
       }

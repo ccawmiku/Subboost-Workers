@@ -148,13 +148,30 @@ describe("shared subscription editor", () => {
     expect(edited.editor.nodes.map(({ name }) => name)).toContain("Secondary");
     expect(mocks.importSource).toHaveBeenCalledWith(expect.objectContaining({ url: source.content }));
     const updated = { ...original, ...edited.changes };
+    const changed = await prepare([
+      { action: "upsertSource", args: [{ ...source, content: "https://example.test/new" }] },
+    ], updated);
+    const pending = changed.editor.sources.find(({ id }) => id === source.id);
+    expect(pending).toMatchObject({ pendingImport: true });
+    expect(pending).not.toHaveProperty("nodeCount");
+    const draftSource = { id: "scratch", type: "url", content: "" };
+    const withDraft = await prepare([
+      { action: "upsertSource", args: [draftSource] },
+      { action: "setSourceOrder", args: [[source.id, yamlSource.id]] },
+      { action: "upsertSource", args: [{ ...draftSource, content: source.content }] },
+    ], updated);
+    expect(withDraft.editor.sources.map(({ id }) => id)).toEqual([source.id, yamlSource.id, draftSource.id]);
+    await expect(prepare([
+      { action: "upsertSource", args: [draftSource] },
+      { action: "setSourceOrder", args: [[source.id, draftSource.id]] },
+    ], updated)).rejects.toThrow(/each active source ID/);
     const deleted = await prepare([{ action: "removeSource", args: [yamlSource.id] }], updated);
     expect(deleted.editor.sources.map(({ id }) => id)).toEqual(["external"]);
     mocks.importSource.mockResolvedValue({ ok: false, error: "Import failed" });
     await expect(prepare([{ action: "parseSingleSource", args: [source.id] }], updated)).rejects.toThrow(/Import failed/);
     await expect(prepare([{ action: "parseMultipleSources", args: [[source.id]] }], updated)).rejects.toThrow(/Import failed/);
     await expect(prepare([{ action: "parseContent", args: ["invalid content"] }])).resolves.toMatchObject({ changes: {} });
-    await expect(prepare([{ action: "setSourceOrder", args: [[]] }], updated)).rejects.toThrow(/each source ID/);
+    await expect(prepare([{ action: "setSourceOrder", args: [[]] }], updated)).rejects.toThrow(/each active source ID/);
     await expect(prepare([{ action: "setSources", args: [[source, source]] }])).rejects.toThrow(/unique/);
     await expect(prepare([{ action: "removeSource", args: ["missing"] }])).rejects.toThrow(/exist/);
   });
