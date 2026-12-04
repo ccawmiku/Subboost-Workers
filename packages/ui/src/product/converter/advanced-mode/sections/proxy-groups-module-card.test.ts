@@ -99,7 +99,7 @@ function props(overrides: Partial<ModuleCardProps> = {}): ModuleCardProps {
     isEnabled: true,
     onToggleEnabled: vi.fn(),
     isEditing: false,
-    editingName: "Gemini Draft",
+    editingName: { emoji: "🤖", name: "Gemini Draft" },
     onChangeEditingName: vi.fn(),
     onStartEditing: vi.fn(),
     onCancelEditing: vi.fn(),
@@ -183,7 +183,7 @@ describe("ProxyGroupsModuleCard", () => {
     mocks.buttons.at(-2).onClick();
     mocks.buttons.at(-1).onClick();
 
-    expect(handlers.onChangeEditingName).toHaveBeenCalledWith("🤖 New Name");
+    expect(handlers.onChangeEditingName).toHaveBeenCalledWith({ emoji: "🤖", name: "New Name" });
     expect(handlers.onCommitEditing).toHaveBeenCalledTimes(2);
     expect(handlers.onCancelEditing).toHaveBeenCalledTimes(2);
     expect(mocks.panels).toHaveLength(0);
