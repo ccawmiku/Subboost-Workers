@@ -49,7 +49,7 @@ Copy-Item wrangler.example.jsonc wrangler.production.jsonc
    - `/api/health/live`（部署脚本用它验证 Worker 返回 `{"ok":true,"service":"subboost-local"}`）
    Worker 允许匿名拉取上述 YAML 和 liveness 路径。订阅管理接口及 `/api/health/ready` 继续由 Access 保护。
 4. **可选：拆分公开订阅域名**：如希望界面与接口默认生成独立的公开订阅链接域名，可设置 `PUBLIC_SUBSCRIPTION_ORIGIN=https://sub.example.com`；即使设置，已部署的所有绑定域名上的 `/api/subscriptions/<token>/config.yaml` 与 `/sub/<token>/config.yaml` 仍同时有效。
-5. **可选：自动化脚本与 AI API Key 双层鉴权**：在 Zero Trust 创建 **Service Token**，添加到 Access Service Auth 策略，并可将获准的 Client ID 填入 `CF_ACCESS_ALLOWED_SERVICE_TOKENS`。用脚本访问订阅管理接口时，发送 `CF-Access-Client-Id`、`CF-Access-Client-Secret` 和在“设置 → API Key”生成的 `Authorization: Bearer sbk_...`。Worker 会校验 Access JWT 和 API Key。`/api/health/ready` 只需有效的 Access 身份。账户设置需要人类管理员身份。
+5. **可选：让自动化只使用 API Key**：在 Cloudflare Access 为管理订阅的 API 设置路径例外（`/api/subscriptions`、`/api/subscriptions/*`）。脚本发送 `Authorization: Bearer sbk_...`，由 Worker 校验 Key 的有效期、撤销状态和读写权限。管理页面和账户设置保留 Access；浏览器 API 请求使用已验证的 Access 会话，写操作需通过同源校验。
 
 > 本地纯开发调试（仅 `localhost` / `127.0.0.1` / `[::1]` 回环地址）且未配置 `CF_ACCESS_TEAM_DOMAIN` 与 `CF_ACCESS_AUD` 时，可设置 `.dev.vars` 中的 `CF_ACCESS_DEV_BYPASS=true` 与 `CF_ACCESS_DEV_EMAIL=dev@example.com`；非回环主机名或生产环境会自动拒绝绕过（Fail-closed）。
 
@@ -72,7 +72,7 @@ node scripts/smoke-cloudflare.mjs production
 若已有运行中的旧版密码 + TOTP 实例，请严格按顺序平滑切换，确保现有订阅链接与已加密数据零丢失：
 
 1. **先配 Access 与 Bypass**：在 Zero Trust 完成 Self-hosted Application 配置，并添加第 3 节的 Bypass 路径。部署新版前，用无 Cookie 请求验证旧订阅链接仍返回 YAML，并确认 `/api/health/live` 直接返回 Worker 的 JSON。
-2. **补充 Access 环境变量**：在本地 `wrangler.production.jsonc` 填入 `CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUD`、`CF_ACCESS_ALLOWED_EMAILS`（如有 API Key 自动化场景同时配置 Service Token 与 `CF_ACCESS_ALLOWED_SERVICE_TOKENS`）。**保留原 `ENCRYPTION_KEY` 不变**。
+2. **补充 Access 环境变量**：在本地 `wrangler.production.jsonc` 填入 `CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUD`、`CF_ACCESS_ALLOWED_EMAILS`。**保留原 `ENCRYPTION_KEY` 不变**。
 3. **发布新版并核验**：
    - 运行 `node scripts/deploy-cloudflare.mjs production`；
    - 浏览器 Access 登录管理界面，确认已有订阅列表、节点配置与“设置 → Cloudflare Access / API Key”状态正常；

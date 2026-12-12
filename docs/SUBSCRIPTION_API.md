@@ -6,7 +6,7 @@ AI 可以执行与网页编辑器共用的操作，按最终 YAML 的生效顺�
 
 在“账户设置 → API Key”中填写名称、选择只读或读写权限以及有效期，然后创建。完整密钥仅显示一次，数据库仅保存摘要。可随时在同一页面单条撤销或一键全部撤销。
 
-认证头：`Authorization: Bearer <API_KEY>`。密钥只放在请求头，不放在 URL 中。如果部署在 Cloudflare Access 之后，自动化脚本需同时附带 Zero Trust Service Token 请求头（`CF-Access-Client-Id` 与 `CF-Access-Client-Secret`）；Service Token 不能访问账户管理或删除界面。
+认证头：`Authorization: Bearer <API_KEY>`。密钥只放在请求头，不放在 URL 中。部署时仅对订阅管理 API 路径设置 Cloudflare Access 路径例外，Worker 在这些路由校验 API Key 的有效期、撤销状态和读写权限。管理页面、账户设置以及浏览器会话继续使用 Access。若部署方保留订阅 API 的边缘 Access 策略，客户端仍需满足该策略。
 
 登录前端后可以点击“打开 AI 接口说明”，或用 API Key 读取 `GET /api/subscriptions/schema` 获取 OpenAPI 文档。
 
