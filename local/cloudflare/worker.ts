@@ -65,12 +65,6 @@ async function authorizeApiRequest(request: Request, pathname: string): Promise<
     return auth.ok ? null : jsonResponse({ error: auth.error, code: auth.code }, auth.status);
   }
   if (isApiKeyEligibleSubscriptionRoute(request.method, pathname) && isBearerApiKeyHeader(request.headers.get("authorization"))) {
-    const access = await authenticateAccessRequest(request);
-    if (!access.ok) return jsonResponse({ error: access.error, code: access.code }, access.status);
-    if (access.identity.kind === "user" || access.identity.source === "cookie") {
-      const csrf = assertAccessCsrf(request);
-      if (!csrf.ok) return jsonResponse({ error: csrf.error, code: csrf.code }, csrf.status);
-    }
     const keyIdentity = await authenticateSubscriptionApiKey(request);
     if (!keyIdentity) return jsonResponse({ error: "Authentication required.", code: "UNAUTHORIZED" }, 401);
     if (request.method !== "GET" && keyIdentity.permission !== "write") {

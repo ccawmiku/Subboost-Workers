@@ -37,7 +37,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (!ifMatch) return apiError("Read the editor and send its ETag in If-Match.", "CONFLICT", 428);
     const subscription = await getSubscription(admin.id, id);
     if (!subscription) return apiError("Subscription not found.", "NOT_FOUND", 404);
-    if (ifMatch !== `"${subscription.updatedAt}"`) {
+    // Cloudflare may mark an ETag weak when compressing the JSON response.
+    if (ifMatch.replace(/^W\//, "") !== `"${subscription.updatedAt}"`) {
       return apiError("The subscription changed. Read the editor again.", "CONFLICT", 409);
     }
     const parsed = await readJsonBody(request, 1024 * 1024);

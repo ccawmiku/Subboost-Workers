@@ -159,7 +159,7 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal((await call("/api/settings/api-keys", "POST", keyInput, userHeader)).status, 403);
     const keyResult = await call("/api/settings/api-keys", "POST", keyInput, browserHeaders);
     assert.equal(keyResult.status, 201, JSON.stringify(keyResult.body));
-    const auth = { ...serviceHeader, Authorization: `Bearer ${keyResult.body.key}` };
+    const auth = { Authorization: `Bearer ${keyResult.body.key}` };
 
     const created = await call(
       "/api/subscriptions",
@@ -202,9 +202,10 @@ process.chdir(path.resolve(__dirname, "../.."));
     }
     assert.equal((await call("/api/subscriptions/%E0%A4%A/config.yaml")).status, 400);
 
-    // 6. Service Token + API Key CRUD, ETag conflict, cycle rejection and read-only isolation
+    // 6. Standalone API Key CRUD, ETag conflict, cycle rejection and read-only isolation
     assert.equal((await call("/api/subscriptions", "GET", undefined, auth)).status, 200);
-    assert.equal((await call("/api/subscriptions", "GET", undefined, { Authorization: `Bearer ${keyResult.body.key}` })).status, 401);
+    assert.equal((await call("/api/subscriptions", "GET", undefined, { ...serviceHeader, ...auth })).status, 200);
+    assert.equal((await call("/api/subscriptions/schema", "GET", undefined, { Authorization: `Bearer sbk_${"A".repeat(43)}` })).status, 401);
     assert.equal((await call("/api/subscriptions/schema", "GET", undefined, auth)).body.openapi, "3.1.0");
     const read = await call(url, "GET", undefined, auth);
     assert.equal(read.status, 200, JSON.stringify(read.body));
@@ -227,15 +228,16 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal(browser.body.subscription.config.dialerProxyGroups[0].preserveDirect, true);
     assert.equal((await call(url, "PUT", { name: "stale" }, { ...auth, "If-Match": etag })).status, 409);
     assert.equal((await call(url, "PUT", { name: "missing-version" }, auth)).status, 428);
-    assert.equal((await call(url, "DELETE", undefined, auth)).status, 403);
-    assert.equal((await call("/api/settings/api-keys", "POST", { name: "escalation" }, auth)).status, 403);
+    assert.equal((await call(url, "DELETE", undefined, auth)).status, 401);
+    assert.equal((await call("/api/subscriptions", "POST", {}, auth)).status, 401);
+    assert.equal((await call("/api/settings/api-keys", "POST", { name: "escalation" }, auth)).status, 401);
     const latest = await call(url, "GET", undefined, auth);
     const broken = { ...modified, dialerProxyGroups: [{ ...modified.dialerProxyGroups[0], relayNodes: ["🐟 漏网之鱼"] }] };
     assert.equal((await call(url, "PUT", { config: broken }, { ...auth, "If-Match": latest.headers.get("etag") })).status, 400);
     assert.equal((await call(url, "GET", undefined, userCookie)).body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
 
     const ro = await call("/api/settings/api-keys", "POST", { name: "readonly", permission: "read", expiresInDays: 7 }, browserHeaders);
-    const roAuth = { ...serviceHeader, Authorization: `Bearer ${ro.body.key}` };
+    const roAuth = { Authorization: `Bearer ${ro.body.key}` };
     assert.equal((await call(url, "GET", undefined, roAuth)).status, 200);
     assert.equal((await call(url, "PUT", { name: "not allowed" }, { ...roAuth, "If-Match": latest.headers.get("etag") })).status, 403);
     const editPath = url + "/edit";
@@ -244,7 +246,7 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal(editor.status, 200);
     assert.equal(editor.headers.get("etag"), latest.headers.get("etag"));
     assert.equal(editor.body.editor.rules.at(-1).text.split(",")[0], "MATCH");
-    const versionedAuth = { ...auth, "If-Match": editor.headers.get("etag") };
+    const versionedAuth = { ...auth, "If-Match": `W/${editor.headers.get("etag")}` };
     const editBody = {
       mode: "preview",
       operations: [
@@ -289,7 +291,7 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal(logoutRes.status, 200);
     assert.equal(logoutRes.body.logoutUrl, "/cdn-cgi/access/logout");
 
-    console.log("PASS: Cloudflare Access JWT, CSRF, Service Token + API Key, public YAML compatibility, and D1 migrations");
+    console.log("PASS: Cloudflare Access JWT, CSRF, standalone API Key, public YAML compatibility, and D1 migrations");
   } finally {
     await mf.dispose();
   }

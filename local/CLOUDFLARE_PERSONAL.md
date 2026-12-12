@@ -31,7 +31,7 @@ node scripts/smoke-cloudflare.mjs production https://YOUR-PRODUCTION-SITE
 
 ## Access 鉴权与备份
 
-管理面板通过 Cloudflare Access 登录。Worker 使用 RS256 JWKS 校验 JWT，优先读取 `Cf-Access-Jwt-Assertion` 请求头，也接受 `CF_Authorization` Cookie。浏览器写操作始终校验同源。自动化访问订阅管理接口时需要有效的 Access Service Token 和 `sbk_...` API Key。API Key 支持在账户设置页单条或一键撤销。旧版 `/api/auth/login`、`/api/auth/password`、`/api/auth/totp`、`/api/setup/admin` 与 HTTP Cron 入口返回 `410 GONE`。
+管理面板通过 Cloudflare Access 登录。Worker 使用 RS256 JWKS 校验 JWT，优先读取 `Cf-Access-Jwt-Assertion` 请求头，也接受 `CF_Authorization` Cookie。浏览器写操作始终校验同源。订阅管理接口支持单独使用 `sbk_...` API Key。若域名受 Cloudflare Access 保护，为订阅 API 配置路径例外后，Worker 仍校验有效期、撤销状态和读写权限。API Key 支持在账户设置页单条或一键撤销。旧版 `/api/auth/login`、`/api/auth/password`、`/api/auth/totp`、`/api/setup/admin` 与 HTTP Cron 入口返回 `410 GONE`。
 
 加密备份位于 `local/backups/`，密钥位于当前用户目录的 `.subboost-cf-personal/backup.key`。两者都不进入 Git。离线验证指定备份：
 

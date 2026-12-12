@@ -37,11 +37,9 @@ if (serviceClientId && serviceClientSecret) {
 }
 
 if (!apiKey) {
-  console.log(`${target}: public health check passed. Set SUBBOOST_API_KEY and CF_ACCESS_CLIENT_ID/SECRET to test subscription routes.`);
+  console.log(`${target}: public health check passed. Set SUBBOOST_API_KEY to test subscription routes.`);
   process.exit(0);
 }
-
-assert(serviceClientId && serviceClientSecret, "Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET to test subscription routes.");
 
 const list = await call("/api/subscriptions", { headers: { Authorization: `Bearer ${apiKey}` } });
 assert(list.status === 200, `Subscription list failed: ${list.status}`);
