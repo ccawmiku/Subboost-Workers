@@ -8,6 +8,20 @@ export const INFORMATION_ADMIN = `${INFORMATION_PREFIX}/admin`;
 export const INFORMATION_PAGE = "/dashboard/information-nodes";
 export const INFORMATION_NODE_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 export const INFORMATION_RESOURCE_ID = new RegExp(`^${UUID}$`);
+const INFORMATION_ADMIN_KEY_READ = new RegExp(`^${INFORMATION_ADMIN}(?:/subscriptions/${UUID}/preview)?$`);
+const INFORMATION_ADMIN_KEY_CREATE = new RegExp(
+  `^${INFORMATION_ADMIN}/(?:(?:sources|subscriptions)|(?:sources|subscriptions)/${UUID}/token|sources/${UUID}/import)$`,
+);
+const INFORMATION_ADMIN_KEY_EDIT = new RegExp(
+  `^${INFORMATION_ADMIN}/(?:(?:sources|subscriptions)/${UUID}|sources/${UUID}/nodes/[a-zA-Z0-9][a-zA-Z0-9_-]{0,63})$`,
+);
+
+export function isInformationAdminApiKeyRoute(method: string, pathname: string): boolean {
+  if (method === "GET") return INFORMATION_ADMIN_KEY_READ.test(pathname);
+  if (method === "POST") return INFORMATION_ADMIN_KEY_CREATE.test(pathname);
+  return method === "PATCH" && INFORMATION_ADMIN_KEY_EDIT.test(pathname);
+}
+
 export const INFORMATION_FORMATS = ["provider", "config", "vless"] as const;
 export type InformationFormat = (typeof INFORMATION_FORMATS)[number];
 

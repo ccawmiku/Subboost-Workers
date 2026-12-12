@@ -17,7 +17,7 @@ import { assertAccessCsrf, authenticateAccessRequest } from "./access-auth";
 import { authorizeHumanAccessRequest, runWithAccessRequest } from "./auth";
 import { logError, logInfo } from "./logger";
 import { serveInformationAdmin } from "./information-admin";
-import { INFORMATION_ADMIN, INFORMATION_ONLY, INFORMATION_PAGE, INFORMATION_PREFIX, INFORMATION_REPORT, INFORMATION_SUBSCRIPTION, informationJson, informationResponse } from "./information-contract";
+import { INFORMATION_ADMIN, INFORMATION_ONLY, INFORMATION_PAGE, INFORMATION_PREFIX, INFORMATION_REPORT, INFORMATION_SUBSCRIPTION, informationJson, informationResponse, isInformationAdminApiKeyRoute } from "./information-contract";
 import { serveInformationSubscription } from "./information-nodes";
 import { serveInformationReport } from "./information-report";
 import type { CloudflareEnv } from "./env";
@@ -64,7 +64,9 @@ async function authorizeApiRequest(request: Request, pathname: string): Promise<
     const auth = await authenticateAccessRequest(request);
     return auth.ok ? null : jsonResponse({ error: auth.error, code: auth.code }, auth.status);
   }
-  if (isApiKeyEligibleSubscriptionRoute(request.method, pathname) && isBearerApiKeyHeader(request.headers.get("authorization"))) {
+  const apiKeyRoute = isApiKeyEligibleSubscriptionRoute(request.method, pathname)
+    || isInformationAdminApiKeyRoute(request.method, pathname);
+  if (apiKeyRoute && isBearerApiKeyHeader(request.headers.get("authorization"))) {
     const keyIdentity = await authenticateSubscriptionApiKey(request);
     if (!keyIdentity) return jsonResponse({ error: "Authentication required.", code: "UNAUTHORIZED" }, 401);
     if (request.method !== "GET" && keyIdentity.permission !== "write") {

@@ -105,7 +105,7 @@ console.log(result);
 ### 读取与管理
 
 - `GET|HEAD /api/information/v1/subscriptions/{id}/{provider|config|vless}?key=<读 Token>` 支持非交互客户端。凭据错误返回 `401`，聚合实际超过 120 节点返回 `409 OUTPUT_LIMIT`。成功响应包含 `X-Information-Stale` 和 `profile-update-interval: 6`。
-- 管理接口根路径为 `/api/information/admin`，要求管理员 Access JWT 和现有写操作同源校验。GET 根路径列出资源。用 `POST /sources` 和 `POST /subscriptions` 创建，`PATCH|DELETE /{sources|subscriptions}/{id}` 编辑或删除，`POST|DELETE /{sources|subscriptions}/{id}/token` 签发或撤销。
+- 管理接口根路径为 `/api/information/admin`。浏览器使用管理员 Access JWT，写操作需通过同源校验。自动化可通过 `Authorization: Bearer <API_KEY>` 查看清单和预览；读写 Key 还可创建和编辑来源及订阅、调整节点顺序、导入快照和签发 Token。删除、撤销和清理需要管理员 Access 会话。GET 根路径列出资源。用 `POST /sources` 和 `POST /subscriptions` 创建，`PATCH|DELETE /{sources|subscriptions}/{id}` 编辑或删除，`POST|DELETE /{sources|subscriptions}/{id}/token` 签发或撤销。
 - 来源字段为 `name`、`note`、`enabled`、`ttlSeconds`。订阅字段为 `name`、`markStale`、`entries`，其中每项为 `{sourceId, nodeId?}`。节点管理允许 `PATCH|DELETE /sources/{id}/nodes/{nodeId}`。PATCH 的 `position` 为 0–9999。订阅预览为 `GET /subscriptions/{id}/preview`。
 - 管理员迁移入口 `POST /sources/{id}/import` 可导入 48 小时之前的数据和已知旧版稳定标识。见旧版迁移文档。删除单个节点后保留墓碑保护最近已删除状态，迟到的数据不能复活该节点。更晚的采样可以重新上报它。停用旧采集程序后可在管理页清理超过 48 小时的已删除节点。删除来源会清理该来源所属节点和订阅选择项。
 
@@ -149,7 +149,8 @@ npm ci
 | `<APP_URL>/api/information/v1/report/*` | Bypass，Worker 验证来源 Bearer Token。 |
 | `<PUBLIC_SUBSCRIPTION_ORIGIN>/api/information/v1/subscriptions/*/provider` | Bypass，Worker 验证读 Token。 |
 | 同域 `/api/information/v1/subscriptions/*/config` 和 `/api/information/v1/subscriptions/*/vless` | Bypass，Worker 验证读 Token。 |
-| 管理页和管理 API | 原有管理员 Access 规则。 |
+| 管理页 | 原有管理员 Access 规则。 |
+| `/api/information/admin` 及 `/api/information/admin/*` | 默认使用管理员 Access 规则。若允许只用 API Key 的自动化，可单独设置路径例外。Worker 继续校验浏览器会话或指定操作所需的 Key 权限。 |
 
 客户端把读 Token 放在查询字符串。部署脚本保留关闭 Workers 请求调用日志及自动追踪的设置。若使用 Cloudflare Logpush、外部 WAF 或自建反代，排除这些路由的完整请求 URL 与请求头，避免将凭据写入外部系统。缓存规则应尊重 `private, no-store`。绕过范围和优先级见官方路径规则。 [Cloudflare Access 应用路径](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
 
