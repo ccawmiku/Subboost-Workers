@@ -246,7 +246,7 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal(editor.status, 200);
     assert.equal(editor.headers.get("etag"), latest.headers.get("etag"));
     assert.equal(editor.body.editor.rules.at(-1).text.split(",")[0], "MATCH");
-    const versionedAuth = { ...auth, "If-Match": editor.headers.get("etag") };
+    const versionedAuth = { ...auth, "If-Match": `W/${editor.headers.get("etag")}` };
     const editBody = {
       mode: "preview",
       operations: [
