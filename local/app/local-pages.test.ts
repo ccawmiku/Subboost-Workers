@@ -37,6 +37,7 @@ vi.mock("@subboost/ui/components/ui/button", () => ({
 vi.mock("@subboost/ui/components/ui/card", () => ({
   Card: (props: any) => React.createElement("section", props, props.children),
   CardContent: (props: any) => React.createElement("div", props, props.children),
+  CardDescription: (props: any) => React.createElement("p", props, props.children),
   CardHeader: (props: any) => React.createElement("header", props, props.children),
   CardTitle: (props: any) => React.createElement("h2", props, props.children),
 }));
@@ -250,7 +251,10 @@ describe("local app pages and adapters", () => {
       user: { username: "admin", subscriptionCount: 2, quota: { maxSubscriptions: 50 } },
     };
     const html = renderToStaticMarkup(React.createElement(SettingsPage));
-    expect(html).toContain("查看 Cloudflare 额度");
+    expect(html).toContain("Cloudflare 额度");
+    expect(html).toContain("全账号 · 免费套餐参考值 · 每日用量按 UTC 结算");
+    expect(html).toContain("刷新");
+    expect(html).not.toContain("查看 Cloudflare 额度");
     expect(html).toContain("MCP");
     expect(html).not.toMatch(/本地管理员|允许本机和局域网订阅|运行端点|dash.cloudflare.com/);
   });
