@@ -28,13 +28,13 @@ export async function createSubscriptionApiKey(ownerId: string, body: Record<str
   const permission = body.permission ?? "write";
   if (!name || name.length > 80) throw new Error("名称应为 1–80 个字符");
   if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 365) throw new Error("有效期应为 1–365 天");
-  if (permission !== "read" && permission !== "write") throw new Error("权限无效");
+  if (permission !== "read" && permission !== "write" && permission !== "mcp" && permission !== "mcp-read") throw new Error("权限无效");
   if ((await prisma.subscriptionApiKey.count({ where: { ownerId, revokedAt: null } })) >= 20) {
     throw new Error("最多保留 20 个 API Key，请先撤销旧密钥");
   }
   const admin = await prisma.localAdmin.findUnique({ where: { id: ownerId }, select: { passwordHash: true } });
   if (!admin) throw new Error("账户不存在");
-  const key = `sbk_${randomBytes(32).toString("base64url")}`;
+  const key = `${permission.startsWith("mcp") ? "sbm" : "sbk"}_${randomBytes(32).toString("base64url")}`;
   const metadata = await prisma.subscriptionApiKey.create({
     data: {
       id: randomUUID(),
@@ -76,10 +76,11 @@ export async function revokeAllSubscriptionApiKeys(ownerId: string): Promise<num
 }
 
 export async function authenticateSubscriptionApiKey(request: Request): Promise<{ admin: CurrentAdmin; permission: string } | null> {
-  const match = /^Bearer (sbk_[A-Za-z0-9_-]{43})$/i.exec(request.headers.get("authorization") || "");
+  const match = /^Bearer (sb[km]_[A-Za-z0-9_-]{43})$/i.exec(request.headers.get("authorization") || "");
   if (!match) return null;
   const row = await prisma.subscriptionApiKey.findUnique({ where: { keyHash: digest(match[1]) } });
   if (!row || row.revokedAt || row.expiresAt.getTime() <= Date.now()) return null;
+  if (match[1].startsWith("sbm_") !== ["mcp", "mcp-read"].includes(row.permission)) return null;
   const admin = await prisma.localAdmin.findUnique({
     where: { id: row.ownerId },
     select: { id: true, username: true, passwordHash: true },

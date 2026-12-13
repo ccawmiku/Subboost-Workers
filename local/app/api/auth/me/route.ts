@@ -1,7 +1,7 @@
 import { getCurrentAdmin, isSetupRequired } from "@local/lib/auth";
 import { json } from "@local/lib/http";
 import { prisma } from "@local/lib/prisma";
-import { MAX_NODES_PER_SUBSCRIPTION } from "@local/lib/subscription-service";
+import { MAX_NODES_PER_SUBSCRIPTION, MAX_SUBSCRIPTIONS, MAX_SOURCES } from "@local/lib/capacity";
 import { authModeFields } from "@local/lib/auth-mode";
 
 export async function GET() {
@@ -37,10 +37,10 @@ export async function GET() {
           updatedAt: now,
           accounts: [],
           quota: {
-            maxSubscriptions: mode.singleAdminLogin ? 20 : 9999,
+            maxSubscriptions: mode.singleAdminLogin ? MAX_SUBSCRIPTIONS : 9999,
             maxNodesPerSubscription: MAX_NODES_PER_SUBSCRIPTION,
             maxCustomTemplates: 9999,
-            maxImportSourcesPerType: mode.singleAdminLogin ? 10 : 9999,
+            maxImportSourcesPerType: mode.singleAdminLogin ? MAX_SOURCES : 9999,
             canUseSubscriptionLink: true,
           },
           subscriptionCount,

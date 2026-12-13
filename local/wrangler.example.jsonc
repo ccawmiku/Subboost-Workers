@@ -3,6 +3,7 @@
   "name": "subboost-my-instance",
   "compatibility_date": "2026-11-24",
   "compatibility_flags": ["nodejs_compat"],
+  "analytics": { "binding": "ANALYTICS_SQL" },
   "main": "cloudflare/worker.ts",
   "assets": {
     "directory": "dist/client",

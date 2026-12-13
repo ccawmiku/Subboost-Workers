@@ -1,14 +1,30 @@
-# AI 订阅接口
+# SubBoost MCP
 
-AI 可以执行与网页编辑器共用的操作，按最终 YAML 的生效顺序查看规则、预览改动并保存。网页能重新打开这条订阅，继续编辑或刷新。
+## 接入与权限
 
-## 创建密钥
+在 Access 后台的“账户设置 → MCP 访问”给每个客户端签发单独令牌。完整令牌只显示一次，数据库只保存摘要。使用 Streamable HTTP，地址为管理域名下的 `/api/subscriptions/mcp`，令牌通过 `Authorization: Bearer <MCP_TOKEN>` 传入。旧版 API Key 已停用，不能升级为 MCP 令牌。旧密钥可从同一页面撤销。
 
-在“账户设置 → API Key”中填写名称、选择只读或读写权限以及有效期，然后创建。完整密钥仅显示一次，数据库仅保存摘要。可随时在同一页面单条撤销或一键全部撤销。
+完整权限可以新建链接、导出完整订阅数据、编辑规则、刷新、重置链接、删除、管理模板和信息节点。只读权限也能看到订阅链接、节点和来源等敏感数据。两种令牌都不能管理 MCP 凭据、Access、Tunnel 凭据或读取全账号统计。
 
-认证头：`Authorization: Bearer <API_KEY>`。密钥只放在请求头，不放在 URL 中。部署时仅对订阅管理 API 路径设置 Cloudflare Access 路径例外，Worker 在这些路由校验 API Key 的有效期、撤销状态和读写权限。管理页面、账户设置以及浏览器会话继续使用 Access。若部署方保留订阅 API 的边缘 Access 策略，客户端仍需满足该策略。
+Codex 配置示例，令牌通过独立环境变量提供。
 
-登录前端后可以点击“打开 AI 接口说明”，或用 API Key 读取 `GET /api/subscriptions/schema` 获取 OpenAPI 文档。
+```toml
+[mcp_servers.subboost]
+url = "https://your-host.example/api/subscriptions/mcp"
+bearer_token_env_var = "SUBBOOST_MCP_TOKEN"
+```
+
+## Access 发布顺序
+
+1. 部署 Worker 后，在 Access 应用 Destinations → Public path overrides 中逐域名添加 `/api/subscriptions/mcp`，保留已有公开订阅下载与信息上报路径。移除旧管理 API 的宽泛例外时保留 `/api/subscriptions/*/config.yaml`。
+2. 也可从 local 目录运行 `node scripts/access-mcp.mjs wrangler.production.jsonc` 检查自定义域名。带 `--apply` 时按域名单独创建 Bypass 应用，需提供 `CLOUDFLARE_ACCOUNT_ID` 和仅限目标账户 Access Apps and Policies Write 的 `CF_ACCESS_CONFIG_TOKEN`。两种方式任选其一。脚本仅回滚本次创建且未通过验证的应用。
+3. 匿名 POST `/api/subscriptions/mcp` 应返回 401 Bearer 质询。管理页、令牌管理和账号用量仍应跳转 Access。拒绝跨站 Origin，GET 返回 405，不维护长连接。用 `SUBBOOST_MCP_TOKEN` 执行冒烟脚本。回滚 Worker 前先恢复 /api/subscriptions/mcp 的 Access 保护。
+
+## 工具
+
+`tools/list` 根据令牌权限列出可用工具。`create_subscription` 接受 `{"body":{"name":"示例","urls":["https://example.org/feed"]}}`，返回 `data.subscription.yamlUrl`。仅填来源时需要刷新或先用 `import_source` 和 `import_status` 得到节点。`get_subscription` 导出完整配置。更新时传回 `version`。`reset_subscription_link` 使用当前订阅的 `token`，`delete_subscription` 使用 `id`。重置或删除后旧链接失效。信息聚合订阅由 `create_information_feed` 创建，`issue_feed_token` 签发链接。
+
+下表为工具复用的后台接口，浏览器由 Access 鉴权。MCP 客户端使用 `get_editor`、`editor_schema`、`edit_subscription`，将下文的请求体放入 `body`，将 ETag 去掉引号后作为 `version` 传入。工具结果文本包含 `status`、`data` 和可用时的 `version`。
 
 | 方法 | 路径 | 操作 |
 | --- | --- | --- |
@@ -62,7 +78,7 @@ OpenAPI 的 `components.schemas.EditorOperation` 描述全部动作及其参数�
 
 `config` 与前端保存方式相同，是完整对象替换，不是递归合并。不要只提交一个局部 config；未打算修改的字段必须保留。
 
-缺少版本头返回 **428**。前端、自动刷新或其他客户端已修改记录时返回 **409**，此时重新读取并评估差异，不应自动覆盖新版本。无效配置返回 **400**，不会覆盖旧配置。失效或撤销的密钥返回 **401**，只读密钥执行写操作返回 **403**。前端配置编辑页也会提交读取时的版本，避免覆盖 AI 的更新。
+缺少版本头返回 **428**。前端、自动刷新或其他客户端已修改记录时返回 **409**，此时重新读取并评估差异，不应自动覆盖新版本。无效配置返回 **400**，不会覆盖旧配置。失效或撤销的密钥返回 **401**，只读令牌不会列出写工具，调用未授权工具返回 **-32602**。前端配置编辑页也会提交读取时的版本，避免覆盖 AI 的更新。
 
 ## 直连失败后使用中转
 
@@ -74,13 +90,13 @@ OpenAPI 的 `components.schemas.EditorOperation` 描述全部动作及其参数�
 
 ## 开发验证
 
-正常更新流程会应用新的 API Key 数据库迁移，保留部署脚本的备份步骤。验证无需创建生产密钥或修改线上订阅：
+正常更新流程会应用新的 凭据数据库迁移，保留部署脚本的备份步骤。验证无需创建生产密钥或修改线上订阅：
 
 ```powershell
 npm --workspace @subboost/local run build:vinext
 node local/scripts/verify-subscription-api.cjs
 ```
 
-脚本在隔离的 Workers/D1 实例中验证 Cloudflare Access、API Key 权限、规则预览、版本保护及最终 YAML 顺序。Playwright 覆盖桌面和移动网页在 AI 编辑后重新打开、调整顺序及保存的流程。
+脚本在隔离的 Workers/D1 实例中验证 Cloudflare Access、MCP 权限、规则预览、版本保护及最终 YAML 顺序。Playwright 覆盖桌面和移动网页在 AI 编辑后重新打开、调整顺序及保存的流程。
 
 Mihomo 实际切换测试可通过 `SUBBOOST_MIHOMO_PATH` 指向本机内核，再运行 `packages/core/src/generator/mihomo-dialer.integration.test.ts`。测试仅使用本机模拟代理，验证直连失败后的中转与恢复后的回切。

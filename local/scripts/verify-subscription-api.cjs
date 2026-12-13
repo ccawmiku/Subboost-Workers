@@ -154,17 +154,36 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.ok(!persisted.encryptedSettings.includes(tunnelConfig.relaySecret));
     assert.deepEqual((await call(tunnelSettings, "DELETE", undefined, browserHeaders)).body, { endpoint: null, configured: false });
 
-    // 4. Create API Key & Subscription via Access header + same-origin cookie
-    const keyInput = { name: "runtime AI", permission: "write", expiresInDays: 7 };
+    // 4. Create MCP token & Subscription via Access header + same-origin cookie
+    const keyInput = { name: "runtime AI", permission: "mcp", expiresInDays: 7 };
     assert.equal((await call("/api/settings/api-keys", "POST", keyInput, userHeader)).status, 403);
     const keyResult = await call("/api/settings/api-keys", "POST", keyInput, browserHeaders);
     assert.equal(keyResult.status, 201, JSON.stringify(keyResult.body));
     const auth = { Authorization: `Bearer ${keyResult.body.key}` };
 
-    const created = await call(
-      "/api/subscriptions",
-      "POST",
-      {
+    async function rpc(method, params, headers = auth) {
+      return call("/api/subscriptions/mcp", "POST", { jsonrpc: "2.0", id: 1, method, params }, headers);
+    }
+    async function tool(name, args = {}, headers = auth) {
+      const response = await rpc("tools/call", { name, arguments: args }, headers);
+      if (!response.body.result) return response;
+      const { status, data, version } = JSON.parse(response.body.result.content[0].text);
+      return { status, body: data, headers: new Headers(version ? { etag: JSON.stringify(version) } : {}) };
+    }
+    assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18" })).body.result.protocolVersion, "2025-06-18");
+    assert.equal((await rpc("tools/list", {}, { ...auth, Origin: "https://evil.example" })).status,403);
+    assert.equal((await rpc("tools/list", {}, userHeader)).status,401);
+    assert.equal((await call("/api/subscriptions/mcp/anything")).status,404);
+    assert.equal((await call("/api/subscriptions/mcp","GET")).status,405);
+    assert.equal((await call("/api/subscriptions/mcp","POST",{jsonrpc:"2.0",method:"notifications/initialized"},auth)).status,202);
+    assert.equal((await rpc("tools/list", {}, { "MCP-Protocol-Version": "invalid", ...auth })).status,400);
+    assert.equal((await tool("create_api_key")).body.error.code,-32602);
+    assert.equal((await call("/api/usage/account", "GET", undefined, auth)).status,401);
+    assert.equal((await call("/api/usage/account", "GET", undefined, userHeader)).body.status,"unconfigured");
+    assert.equal((await call("/api/settings/source-import", "GET", undefined, userHeader)).status,410);
+    assert.ok((await rpc("tools/list")).body.result.tools.some(t => t.name === "create_subscription"));
+    assert.equal((await tool("get_subscription", { id: "../settings" })).body.error.code,-32602);
+    const created = await tool("create_subscription", { body: {
         name: "Runtime subscription",
         nodes: [
           { name: "Entry", type: "ss", server: "entry.example.test", port: 443, cipher: "aes-128-gcm", password: "test-only" },
@@ -183,11 +202,11 @@ process.chdir(path.resolve(__dirname, "../.."));
             },
           },
         },
-      },
-      { ...userCookie, Origin: "http://127.0.0.1:8787", "Sec-Fetch-Site": "same-origin" }
-    );
+    } });
     assert.equal(created.status, 201, JSON.stringify(created.body));
 
+    const { id } = created.body.subscription;
+    assert.ok(created.body.subscription.yamlUrl);
     const subToken = created.body.subscription.token;
     const url = "/api/subscriptions/" + created.body.subscription.id;
 
@@ -202,12 +221,12 @@ process.chdir(path.resolve(__dirname, "../.."));
     }
     assert.equal((await call("/api/subscriptions/%E0%A4%A/config.yaml")).status, 400);
 
-    // 6. Standalone API Key CRUD, ETag conflict, cycle rejection and read-only isolation
-    assert.equal((await call("/api/subscriptions", "GET", undefined, auth)).status, 200);
-    assert.equal((await call("/api/subscriptions", "GET", undefined, { ...serviceHeader, ...auth })).status, 200);
+    // 6. Standalone MCP token CRUD, ETag conflict, cycle rejection and read-only isolation
+    assert.equal((await tool("list_subscriptions")).status, 200);
+    assert.equal((await call("/api/subscriptions", "GET", undefined, { ...serviceHeader, ...auth })).status, 403);
     assert.equal((await call("/api/subscriptions/schema", "GET", undefined, { Authorization: `Bearer sbk_${"A".repeat(43)}` })).status, 401);
-    assert.equal((await call("/api/subscriptions/schema", "GET", undefined, auth)).body.openapi, "3.1.0");
-    const read = await call(url, "GET", undefined, auth);
+    assert.equal((await tool("editor_schema")).body.openapi, "3.1.0");
+    const read = await tool("get_subscription", { id });
     assert.equal(read.status, 200, JSON.stringify(read.body));
     const etag = read.headers.get("etag");
     assert.ok(etag);
@@ -218,7 +237,7 @@ process.chdir(path.resolve(__dirname, "../.."));
         final: { ...read.body.subscription.config.proxyGroupAdvanced.final, testInterval: 60 },
       },
     };
-    const saved = await call(url, "PUT", { config: modified }, { ...auth, "If-Match": etag });
+    const saved = await tool("update_subscription", { id, body: { config: modified }, version: JSON.parse(etag) });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     const updatedYamlRes = await call(`/api/subscriptions/${encodeURIComponent(subToken)}/config.yaml`);
     assert.equal(updatedYamlRes.status, 200, "Expected immediate 200 YAML cache hit after PUT update");
@@ -226,40 +245,38 @@ process.chdir(path.resolve(__dirname, "../.."));
     const browser = await call(url, "GET", undefined, userCookie);
     assert.equal(browser.body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
     assert.equal(browser.body.subscription.config.dialerProxyGroups[0].preserveDirect, true);
-    assert.equal((await call(url, "PUT", { name: "stale" }, { ...auth, "If-Match": etag })).status, 409);
-    assert.equal((await call(url, "PUT", { name: "missing-version" }, auth)).status, 428);
+    assert.equal((await tool("update_subscription", { id, body: { name:"stale" }, version: JSON.parse(etag) })).status, 409);
+    assert.equal((await tool("update_subscription", { id, body:{} })).body.error.code, -32602);
     assert.equal((await call(url, "DELETE", undefined, auth)).status, 401);
     assert.equal((await call("/api/subscriptions", "POST", {}, auth)).status, 401);
     assert.equal((await call("/api/settings/api-keys", "POST", { name: "escalation" }, auth)).status, 401);
-    const latest = await call(url, "GET", undefined, auth);
+    const latest = await tool("get_subscription", { id });
     const broken = { ...modified, dialerProxyGroups: [{ ...modified.dialerProxyGroups[0], relayNodes: ["🐟 漏网之鱼"] }] };
-    assert.equal((await call(url, "PUT", { config: broken }, { ...auth, "If-Match": latest.headers.get("etag") })).status, 400);
+    assert.equal((await tool("update_subscription", { id, body:{ config:broken }, version:JSON.parse(latest.headers.get("etag")) })).status, 400);
     assert.equal((await call(url, "GET", undefined, userCookie)).body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
 
-    const ro = await call("/api/settings/api-keys", "POST", { name: "readonly", permission: "read", expiresInDays: 7 }, browserHeaders);
+    const ro = await call("/api/settings/api-keys", "POST", { name: "readonly", permission: "mcp-read", expiresInDays: 7 }, browserHeaders);
     const roAuth = { Authorization: `Bearer ${ro.body.key}` };
     const informationPath = "/api/information/admin";
     const sourceInput = { name: "Runtime information", note: "", enabled: true, ttlSeconds: 43200 };
     assert.equal((await call(informationPath)).status, 401);
-    assert.equal((await call(informationPath, "GET", undefined, roAuth)).status, 200);
-    assert.equal((await call(informationPath + "/sources", "POST", sourceInput, roAuth)).status, 403);
-    const infoSource = await call(informationPath + "/sources", "POST", sourceInput, auth);
-    assert.equal(infoSource.status, 201);
-    const infoSourcePath = informationPath + "/sources/" + infoSource.body.id;
-    assert.equal((await call(infoSourcePath, "PATCH", { ...sourceInput, note: "Migrated" }, auth)).status, 200);
-    assert.equal((await call(infoSourcePath + "/token", "POST", undefined, auth)).status, 200);
-    assert.equal((await call(infoSourcePath, "DELETE", undefined, auth)).status, 401);
-    assert.equal((await call(infoSourcePath + "/token", "DELETE", undefined, auth)).status, 401);
-    assert.equal((await call(infoSourcePath, "DELETE", undefined, browserHeaders)).status, 200);
-    assert.equal((await call(url, "GET", undefined, roAuth)).status, 200);
-    assert.equal((await call(url, "PUT", { name: "not allowed" }, { ...roAuth, "If-Match": latest.headers.get("etag") })).status, 403);
+    assert.equal((await tool("list_information", {}, roAuth)).status,200);
+    assert.equal((await tool("create_information_source", { body: sourceInput }, roAuth)).body.error.code,-32602);
+    const infoSource = await tool("create_information_source", { body: sourceInput });
+    const sourceId = infoSource.body.id;
+    assert.equal((await tool("update_information_source", { id:sourceId, body:{...sourceInput,note:"Migrated"} })).status,200);
+    assert.equal((await tool("issue_source_token",{id:sourceId})).status,200);
+    assert.equal((await tool("revoke_source_token",{id:sourceId})).status,200);
+    assert.equal((await tool("delete_information_source",{id:sourceId})).status,200);
+    assert.equal((await tool("get_subscription", {id}, roAuth)).status,200);
+    assert.equal((await tool("delete_subscription", {id}, roAuth)).body.error.code,-32602);
     const editPath = url + "/edit";
     assert.equal((await call(editPath, "GET", undefined, serviceHeader)).status, 403);
-    const editor = await call(editPath, "GET", undefined, roAuth);
+    const editor = await tool("get_editor", {id}, roAuth);
     assert.equal(editor.status, 200);
     assert.equal(editor.headers.get("etag"), latest.headers.get("etag"));
     assert.equal(editor.body.editor.rules.at(-1).text.split(",")[0], "MATCH");
-    const versionedAuth = { ...auth, "If-Match": `W/${editor.headers.get("etag")}` };
+    const edit = body => tool("edit_subscription", {id, body, version:JSON.parse(editor.headers.get("etag"))});
     const editBody = {
       mode: "preview",
       operations: [
@@ -271,19 +288,19 @@ process.chdir(path.resolve(__dirname, "../.."));
         { action: "setMixedPort", args: [7899] },
       ],
     };
-    assert.equal((await call(editPath, "POST", editBody, auth)).status, 428);
-    assert.equal((await call(editPath, "POST", editBody, { ...roAuth, "If-Match": editor.headers.get("etag") })).status, 403);
-    const preview = await call(editPath, "POST", editBody, versionedAuth);
+    assert.equal((await tool("edit_subscription", {id,body:editBody})).body.error.code, -32602);
+    assert.equal((await tool("edit_subscription", {id,body:editBody,version:"1"},roAuth)).body.error.code, -32602);
+    const preview = await edit(editBody);
     assert.equal(preview.status, 200, JSON.stringify(preview.body));
     assert.equal(preview.headers.get("etag"), editor.headers.get("etag"));
     assert.deepEqual(preview.body.ruleShadowWarnings, [{ rule: "custom-rule:runtime-exact", earlierRule: "custom-rule:runtime-suffix" }]);
     assert.equal((await call(editPath, "GET", undefined, userCookie)).body.editor.customRules.length, 0);
-    assert.equal((await call(editPath, "POST", { ...editBody, mode: "apply", previewHash: "f".repeat(64) }, versionedAuth)).status, 409);
-    const applied = await call(editPath, "POST", { ...editBody, mode: "apply", previewHash: preview.body.previewHash }, versionedAuth);
+    assert.equal((await edit({ ...editBody, mode: "apply", previewHash: "f".repeat(64) })).status, 409);
+    const applied = await edit({ ...editBody, mode: "apply", previewHash: preview.body.previewHash });
     assert.equal(applied.status, 200, JSON.stringify(applied.body));
     assert.notEqual(applied.headers.get("etag"), editor.headers.get("etag"));
     assert.deepEqual(applied.body.editor.rules, preview.body.editor.rules);
-    assert.equal((await call(editPath, "POST", { ...editBody, mode: "apply" }, versionedAuth)).status, 409);
+    assert.equal((await edit({ ...editBody, mode: "apply" })).status, 409);
     const updated = await call(url, "GET", undefined, userCookie);
     assert.equal(updated.body.subscription.config.mixedPort, 7899);
     assert.equal(updated.body.subscription.config.proxyGroupAdvanced.final.testInterval, 60);
@@ -291,9 +308,34 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.ok(orderedYaml.body.includes("mixed-port: 7899"));
     assert.ok(orderedYaml.body.indexOf("DOMAIN-SUFFIX,example.test,REJECT") < orderedYaml.body.indexOf("DOMAIN,app.example.test,DIRECT"));
 
+    const reset = await tool("reset_subscription_link", { id, token:subToken });
+    assert.equal(reset.status,200);
+    assert.ok(reset.body.subscription.token !== subToken);
+    assert.equal((await tool("delete_subscription",{id})).status,200);
+    assert.equal((await tool("get_subscription",{id})).status,404);
+    // Full-stack boundary check with real D1 SQL and the compiled Worker.
+    if (process.env.SUBBOOST_VERIFY_CAPACITY === "1") {
+      const nodes = Array.from({ length: 501 }, (_, i) => ({
+        name: "测试节点-" + i, type: "ss", server: "node" + i + ".example.com",
+        port: 443, cipher: "aes-128-gcm", password: "synthetic-example-password", udp: true,
+      }));
+      const save = name => tool("create_subscription", {body:{name,nodes}});
+      assert.equal((await save("oversize")).status, 400);
+      nodes.pop();
+      for (let i = 0; i < 50; i++) {
+        const result = await save("capacity-" + i);
+        assert.equal(result.status, 201);
+        assert.equal((await call(new URL(result.body.subscription.yamlUrl).pathname)).status, 200);
+      }
+      assert.equal((await save("over-count")).status,400);
+      const list = await tool("list_subscriptions");
+      assert.equal(list.body.subscriptions.length,50);
+      assert.ok(list.body.subscriptions.every(s => s.nodeCount === 500));
+      console.log("PASS: 50 x 500, immediate YAML delivery, 51st and 501st refused");
+    }
     const revoked = await call("/api/settings/api-keys/" + keyResult.body.metadata.id, "DELETE", undefined, browserHeaders);
     assert.equal(revoked.status, 200);
-    assert.equal((await call(url, "GET", undefined, auth)).status, 401);
+    assert.equal((await tool("get_subscription", { id })).status, 401);
     const listed = await call("/api/settings/api-keys", "GET", undefined, userHeader);
     assert.equal(JSON.stringify(listed.body).includes(ro.body.key), false);
     const storage = await db.prepare("SELECT keyHash,prefix FROM SubscriptionApiKey").all();
@@ -304,7 +346,7 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal(logoutRes.status, 200);
     assert.equal(logoutRes.body.logoutUrl, "/cdn-cgi/access/logout");
 
-    console.log("PASS: Cloudflare Access JWT, CSRF, standalone API Key, public YAML compatibility, and D1 migrations");
+    console.log("PASS: Cloudflare Access JWT, CSRF, standalone MCP token, public YAML compatibility, and D1 migrations");
   } finally {
     await mf.dispose();
   }

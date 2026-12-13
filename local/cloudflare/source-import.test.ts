@@ -171,15 +171,11 @@ describe("cloudflare source import redirect validation", () => {
     expect(mocks.resolveHostnameByDoh).not.toHaveBeenCalled();
   });
 
-  it("only allows private targets when the stored administrator setting opts in", async () => {
+  it("ignores the retired private network opt-in", async () => {
     mocks.first.mockResolvedValue({ allowUnsafeSubscriptionSources: 1 });
     stubFetch(ok());
-
-    await expect(fetchRuleContentDirect("http://127.0.0.1/sub")).resolves.toMatchObject({
-      ok: true,
-      content: "ss://node",
-    });
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    await expect(fetchRuleContentDirect("http://127.0.0.1/sub")).resolves.toMatchObject({ ok: false });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
   it("revalidates redirects for userinfo HEAD requests", async () => {

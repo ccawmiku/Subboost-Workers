@@ -1,3 +1,5 @@
+import { MAX_SUBSCRIPTIONS } from "../src/lib/capacity";
+
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 
 export const INFORMATION_PREFIX = "/api/information";
@@ -35,7 +37,7 @@ export const LIMITS = {
   bodyBytes: 24 * 1024,
   batch: 20,
   sources: 20,
-  subscriptions: 20,
+  subscriptions: MAX_SUBSCRIPTIONS,
   nodesPerSource: 40,
   entries: 80,
   outputNodes: 120,

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 
 export interface CloudflareEnv extends Cloudflare.Env {
   ENCRYPTION_KEY?: string;
+  ANALYTICS_SQL?: AnalyticsSQLBinding;
   APP_URL?: string;
   PUBLIC_SUBSCRIPTION_ORIGIN?: string;
   GITHUB_TOKEN?: string;

@@ -1,3 +1,4 @@
+import { MAX_SUBSCRIPTIONS, MAX_NODES_PER_SUBSCRIPTION } from "../src/lib/capacity";
 import { authorizeHumanAccessRequest } from "./auth";
 import { getCloudflareEnv } from "./env";
 
@@ -19,7 +20,8 @@ export async function usageSnapshot(request: Request): Promise<Response> {
   ]);
   return new Response(JSON.stringify({
     subscriptions: subscriptions?.count ?? 0,
-    subscriptionLimit: 20,
+    subscriptionLimit: MAX_SUBSCRIPTIONS,
+    nodeLimit: MAX_NODES_PER_SUBSCRIPTION,
     yamlReady: yaml?.ready ?? 0,
     yamlErrors: yaml?.errors ?? 0,
     yamlFailures: failures.results ?? [],

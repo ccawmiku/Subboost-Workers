@@ -30,7 +30,7 @@ export function CloudflareAccessCard({
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p className="text-fg-60">
-          后台已由 Cloudflare Zero Trust 边缘身份校验与 RS256 JWT 验签保护，本地密码与动态验证码已停用。
+          后台通过 Cloudflare Access 验证身份。
         </p>
         <div>
           <p className="text-xs text-fg-40">当前验证邮箱</p>

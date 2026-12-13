@@ -36,11 +36,6 @@ function ownSourceKind(raw: string): "information" | "recursive" | undefined {
   }
 }
 
-async function allowUnsafeSources(): Promise<boolean> {
-  const admin = await getCloudflareEnv().DB.prepare(`SELECT "allowUnsafeSubscriptionSources" FROM "LocalAdmin" LIMIT 1`)
-    .first<{ allowUnsafeSubscriptionSources: number }>();
-  return Boolean(admin?.allowUnsafeSubscriptionSources);
-}
 
 function failure(message: string, status?: number, security = false): SourceImportTransportResult {
   const safe = sanitizePublicErrorText(message) || "获取 url 失败";
@@ -58,12 +53,11 @@ function failure(message: string, status?: number, security = false): SourceImpo
   };
 }
 
-async function validateTarget(url: string, allowUnsafe: boolean): Promise<SourceImportTransportResult | null> {
+async function validateTarget(url: string): Promise<SourceImportTransportResult | null> {
   let parsed: URL;
   try { parsed = new URL(url); } catch { return failure("无效的订阅 URL", undefined, true); }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return failure("只支持 HTTP 或 HTTPS 订阅 URL", undefined, true);
   if (parsed.username || parsed.password) return failure("订阅 URL 不允许包含用户名或密码", undefined, true);
-  if (allowUnsafe) return null;
   const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || isPrivateOrReservedIp(hostname)) {
     return failure("禁止访问本机或内网地址", undefined, true);
@@ -97,14 +91,14 @@ async function readLimited(response: Response, maxBytes: number): Promise<string
   return new TextDecoder().decode(bytes);
 }
 
-async function fetchText(request: SourceImportTransportRequest, allowUnsafe: boolean): Promise<SourceImportTransportResult> {
+async function fetchText(request: SourceImportTransportRequest): Promise<SourceImportTransportResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
   try {
     let url = request.url;
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
       if (ownSourceKind(url)) return failure("禁止通过网络请求本站订阅", undefined, true);
-      const invalid = await validateTarget(url, allowUnsafe);
+      const invalid = await validateTarget(url);
       if (invalid) return invalid;
       const response = await fetch(url, {
         method: request.purpose === "userinfo" ? "HEAD" : "GET",
@@ -168,6 +162,8 @@ async function fetchTextViaTunnel(
   if (ownSource === "information") return fetchOwnInformation(request);
   if (ownSource === "recursive") return failure("禁止通过 Tunnel 请求本站订阅", undefined, true);
   if (!settings) return failure("请先在账户设置中配置订阅源 Tunnel");
+  const invalid = await validateTarget(request.url);
+  if (invalid) return invalid;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
   try {
@@ -220,14 +216,13 @@ async function fetchTextViaTunnel(
 }
 
 export async function fetchRuleContentDirect(url: string): Promise<SourceImportTransportResult> {
-  const allowUnsafe = await allowUnsafeSources();
   return fetchText({
     url,
     userAgent: SUBSCRIPTION_IMPORT_USER_AGENTS[0],
     purpose: "content",
     timeoutMs: 15000,
     maxBytes: IMPORT_MAX_BYTES,
-  }, allowUnsafe);
+  });
 }
 
 export async function importSourceUrlDirect(request: SourceImportRequest): Promise<SourceImportResult> {
@@ -242,27 +237,26 @@ export async function importSourceUrlDirect(request: SourceImportRequest): Promi
         if (target === "recursive") return failure("禁止循环导入本站订阅", undefined, true);
         if (request.fetchMode === "tunnel") {
           const configured = await getSourceTunnelSettings();
-          const settings = configured && !(await validateTarget(configured.endpoint, false)) ? configured : null;
+          const settings = configured && !(await validateTarget(configured.endpoint)) ? configured : null;
           return fetchTextViaTunnel(transportRequest, settings);
         }
-        return fetchText(transportRequest, await allowUnsafeSources());
+        return fetchText(transportRequest);
       },
     });
   }
   if (request.fetchMode === "tunnel") {
     const configured = await getSourceTunnelSettings();
-    const settings = configured && !(await validateTarget(configured.endpoint, false)) ? configured : null;
+    const settings = configured && !(await validateTarget(configured.endpoint)) ? configured : null;
     return importSubscriptionFromUrl(request, {
       timeoutMs: 15000, maxBytes: IMPORT_MAX_BYTES,
       fetchText: (transportRequest) => fetchTextViaTunnel(transportRequest, settings),
     });
   }
-  const allowUnsafe = await allowUnsafeSources();
   return importSubscriptionFromUrl(request, {
     timeoutMs: 15000, maxBytes: IMPORT_MAX_BYTES,
     fetchText: (transportRequest) => ownSourceKind(transportRequest.url) === "information"
       ? fetchOwnInformation(transportRequest)
-      : fetchText(transportRequest, allowUnsafe),
+      : fetchText(transportRequest),
   });
 }
 
@@ -281,7 +275,7 @@ export async function fetchSourceUserInfoHeadersDirect(source: Pick<SourceImport
   }
   const settings = source.fetchMode === "tunnel" ? await getSourceTunnelSettings() : null;
   const result = source.fetchMode === "tunnel"
-    ? await fetchTextViaTunnel(request, settings && !(await validateTarget(settings.endpoint, false)) ? settings : null)
-    : await fetchText(request, await allowUnsafeSources());
+    ? await fetchTextViaTunnel(request, settings && !(await validateTarget(settings.endpoint)) ? settings : null)
+    : await fetchText(request);
   return result.ok ? result.headers : undefined;
 }

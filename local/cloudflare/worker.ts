@@ -17,15 +17,15 @@ import { assertAccessCsrf, authenticateAccessRequest } from "./access-auth";
 import { authorizeHumanAccessRequest, runWithAccessRequest } from "./auth";
 import { logError, logInfo } from "./logger";
 import { serveInformationAdmin } from "./information-admin";
-import { INFORMATION_ADMIN, INFORMATION_ONLY, INFORMATION_PAGE, INFORMATION_PREFIX, INFORMATION_REPORT, INFORMATION_SUBSCRIPTION, informationJson, informationResponse, isInformationAdminApiKeyRoute } from "./information-contract";
+import { INFORMATION_ADMIN, INFORMATION_ONLY, INFORMATION_PAGE, INFORMATION_PREFIX, INFORMATION_REPORT, INFORMATION_SUBSCRIPTION, informationJson, informationResponse } from "./information-contract";
 import { serveInformationSubscription } from "./information-nodes";
 import { serveInformationReport } from "./information-report";
 import type { CloudflareEnv } from "./env";
-import { authenticateSubscriptionApiKey } from "../src/lib/subscription-api-keys";
-
-import { isApiKeyEligibleSubscriptionRoute } from "../src/lib/subscription-api-routes";
+import { serveMcp } from "./mcp";
+import { accountUsage } from "./account-usage";
 
 const RETIRED_ROUTES = new Set([
+  "/api/settings/source-import",
   "/api/auth/login",
   "/api/auth/password",
   "/api/auth/totp",
@@ -39,10 +39,6 @@ function jsonResponse(body: Record<string, unknown>, status: number): Response {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
-}
-
-function isBearerApiKeyHeader(authorization: string | null): boolean {
-  return Boolean(authorization && /^Bearer\s+sbk_/i.test(authorization));
 }
 
 function clearAuthCookiesHeaders(request: Request): Headers {
@@ -64,17 +60,6 @@ async function authorizeApiRequest(request: Request, pathname: string): Promise<
     const auth = await authenticateAccessRequest(request);
     return auth.ok ? null : jsonResponse({ error: auth.error, code: auth.code }, auth.status);
   }
-  const apiKeyRoute = isApiKeyEligibleSubscriptionRoute(request.method, pathname)
-    || isInformationAdminApiKeyRoute(request.method, pathname);
-  if (apiKeyRoute && isBearerApiKeyHeader(request.headers.get("authorization"))) {
-    const keyIdentity = await authenticateSubscriptionApiKey(request);
-    if (!keyIdentity) return jsonResponse({ error: "Authentication required.", code: "UNAUTHORIZED" }, 401);
-    if (request.method !== "GET" && keyIdentity.permission !== "write") {
-      return jsonResponse({ error: "This API Key is read-only.", code: "FORBIDDEN" }, 403);
-    }
-    return null;
-  }
-
   const human = await authorizeHumanAccessRequest(request);
   return human.ok ? null : jsonResponse({ error: human.error, code: human.code }, human.status);
 }
@@ -84,6 +69,27 @@ const worker = {
     const pathname = new URL(request.url).pathname;
     const yamlPath = /^\/(?:api\/subscriptions|sub)\/([^/]+)\/config\.yaml$/.exec(pathname);
     try {
+      // Access path policies can also cover descendants. Never route them to the app.
+      if (pathname.startsWith("/api/subscriptions/mcp/")) return new Response(null, { status: 404 });
+      if (pathname === "/api/subscriptions/mcp") {
+        return await serveMcp(request, async (inner) => {
+          const path = new URL(inner.url).pathname;
+          if (path === INFORMATION_ADMIN || path.startsWith(INFORMATION_ADMIN + "/")) {
+            return serveInformationAdmin(inner, environment.DB, environment);
+          }
+          if (path === "/api/rules/refresh-background") {
+            await queueRuleCatalogRefresh();
+            return new Response(null, { status: 202 });
+          }
+          return handler.fetch(inner, environment as never, context as never);
+        });
+      }
+      if (request.method === "GET" && pathname === "/api/usage/account") {
+        const human = await authorizeHumanAccessRequest(request);
+        if (!human.ok) return jsonResponse({ error: human.error }, human.status);
+        const usage = await accountUsage(environment, new URL(request.url).searchParams.get("refresh") === "1");
+        return jsonResponse({ ...usage }, 200);
+      }
       if (INFORMATION_ONLY.test(pathname)) {
         return informationResponse(request.method === "HEAD" ? null : "Information nodes do not accept connections.", 410, {
           "Content-Type": "text/plain; charset=utf-8",

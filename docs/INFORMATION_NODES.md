@@ -105,7 +105,7 @@ console.log(result);
 ### 读取与管理
 
 - `GET|HEAD /api/information/v1/subscriptions/{id}/{provider|config|vless}?key=<读 Token>` 支持非交互客户端。凭据错误返回 `401`，聚合实际超过 120 节点返回 `409 OUTPUT_LIMIT`。成功响应包含 `X-Information-Stale` 和 `profile-update-interval: 6`。
-- 管理接口根路径为 `/api/information/admin`。浏览器使用管理员 Access JWT，写操作需通过同源校验。自动化可通过 `Authorization: Bearer <API_KEY>` 查看清单和预览；读写 Key 还可创建和编辑来源及订阅、调整节点顺序、导入快照和签发 Token。删除、撤销和清理需要管理员 Access 会话。GET 根路径列出资源。用 `POST /sources` 和 `POST /subscriptions` 创建，`PATCH|DELETE /{sources|subscriptions}/{id}` 编辑或删除，`POST|DELETE /{sources|subscriptions}/{id}/token` 签发或撤销。
+- 管理接口根路径为 `/api/information/admin`。浏览器使用管理员 Access JWT，写操作需通过同源校验。自动化使用 /api/subscriptions/mcp 的信息节点工具，完整令牌也可删除、撤销和清理。GET 根路径列出资源。用 `POST /sources` 和 `POST /subscriptions` 创建，`PATCH|DELETE /{sources|subscriptions}/{id}` 编辑或删除，`POST|DELETE /{sources|subscriptions}/{id}/token` 签发或撤销。
 - 来源字段为 `name`、`note`、`enabled`、`ttlSeconds`。订阅字段为 `name`、`markStale`、`entries`，其中每项为 `{sourceId, nodeId?}`。节点管理允许 `PATCH|DELETE /sources/{id}/nodes/{nodeId}`。PATCH 的 `position` 为 0–9999。订阅预览为 `GET /subscriptions/{id}/preview`。
 - 管理员迁移入口 `POST /sources/{id}/import` 可导入 48 小时之前的数据和已知旧版稳定标识。见旧版迁移文档。删除单个节点后保留墓碑保护最近已删除状态，迟到的数据不能复活该节点。更晚的采样可以重新上报它。停用旧采集程序后可在管理页清理超过 48 小时的已删除节点。删除来源会清理该来源所属节点和订阅选择项。
 
@@ -113,7 +113,7 @@ console.log(result);
 
 迁移 `0013_information_nodes.sql` 只增加四张表，分别保存来源、节点、聚合订阅和按顺序选择的条目。节点表主键为 `(source_id,id)`，全局唯一 UUID 用于匹配展示节点，凭据只保留 256 位随机明文的 SHA-256 摘要。来源只记录累计限额窗口和最后状态，节点只保留最新快照。节点记录首次创建、采样、服务端确认和最近状态变化时间。数据有效期可设 5 分钟至 30 天，默认 12 小时。到期按采样时间和有效期计算，不写入假样本或零值。
 
-每实例最多 20 个来源、20 个聚合订阅。每来源最多 40 个节点（含未清理的墓碑），每订阅最多 80 个选择条目、120 个输出节点。原有普通订阅的 100 节点和 10 来源限制继续适用。每来源最多 12 次/UTC 分钟、48 次/UTC 日，已鉴权但未通过校验的请求也占额度。超限响应不会无限写入日志。
+每实例最多 20 个来源、50 个聚合订阅。每来源最多 40 个节点（含未清理的墓碑），每订阅最多 80 个选择条目、120 个输出节点。原有普通订阅的 500 节点和 10 来源限制继续适用。每来源最多 12 次/UTC 分钟、48 次/UTC 日，已鉴权但未通过校验的请求也占额度。超限响应不会无限写入日志。
 
 正常机器上报两个 D1 调用（一个原子计数、一个批事务），批事务至多写入 20 个节点及两次来源状态。每个公开读取一个 D1 SELECT。以上是路径和语句预算，D1 实际计费还包含索引维护和扫描。两个来源每天分别上报 4 次，合计新增 8 个 Worker 请求、16 次 D1 调用，两个来源各上报一个变化节点时为约 32 次表行修改、另计索引。正常订阅轮询额外增加一次 Worker 请求和一次 SELECT。内部刷新渲染调用 D1，原有 Queue 继续按设置处理刷新。
 
@@ -150,7 +150,7 @@ npm ci
 | `<PUBLIC_SUBSCRIPTION_ORIGIN>/api/information/v1/subscriptions/*/provider` | Bypass，Worker 验证读 Token。 |
 | 同域 `/api/information/v1/subscriptions/*/config` 和 `/api/information/v1/subscriptions/*/vless` | Bypass，Worker 验证读 Token。 |
 | 管理页 | 原有管理员 Access 规则。 |
-| `/api/information/admin` 及 `/api/information/admin/*` | 默认使用管理员 Access 规则。若允许只用 API Key 的自动化，可单独设置路径例外。Worker 继续校验浏览器会话或指定操作所需的 Key 权限。 |
+| `/api/information/admin` 及 `/api/information/admin/*` | 仅允许管理员 Access 会话。自动化统一通过 /api/subscriptions/mcp。 |
 
 客户端把读 Token 放在查询字符串。部署脚本保留关闭 Workers 请求调用日志及自动追踪的设置。若使用 Cloudflare Logpush、外部 WAF 或自建反代，排除这些路由的完整请求 URL 与请求头，避免将凭据写入外部系统。缓存规则应尊重 `private, no-store`。绕过范围和优先级见官方路径规则。 [Cloudflare Access 应用路径](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
 
