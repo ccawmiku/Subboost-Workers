@@ -23,19 +23,34 @@ describe("account usage", () => {
   });
 });
 
-it("groups only aggregate data, caches refreshes and isolates missing datasets", async () => {
-  const query = vi.fn(async ({query}: {query:string}) => {
-    if (query.includes("queuesMessages")) throw Error("Unavailable");
-    if (query.includes("workersInvocations")) return {data:[{requests:42,cpu:1800}]};
-    if (query.includes("d1Storage")) return {data:[{bytes:100},{bytes:200}]};
-    return {data:[{reads:12,writes:2}]};
-  });
-  const env = { ANALYTICS_SQL: { query } } as unknown as Parameters<typeof accountUsage>[0];
-  let stored: Response | undefined;
-  const cache = { match: vi.fn(async () => stored?.clone()), put: vi.fn(async (_key, response) => { stored = response; }) };
-  const first = await accountUsage(env,false,cache);
-  expect(first.status).toBe("partial");
-  expect(first.metrics.map(m=>m.value)).toEqual([42,1.8,null,12,2,300]);
-  expect(await accountUsage(env,true,cache)).toEqual(first);
-  expect(query).toHaveBeenCalledTimes(4);
+it("groups only aggregate data, caches refreshes for 30 minutes and isolates missing datasets", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-13T10:00:00Z"));
+    const query = vi.fn(async ({query}: {query:string}) => {
+      if (query.includes("queuesMessages")) throw Error("Unavailable");
+      if (query.includes("workersInvocations")) return {data:[{requests:42,cpu:1800}]};
+      if (query.includes("d1Storage")) return {data:[{bytes:100},{bytes:200}]};
+      return {data:[{reads:12,writes:2}]};
+    });
+    const env = { ANALYTICS_SQL: { query } } as unknown as Parameters<typeof accountUsage>[0];
+    let stored: Response | undefined;
+    const cache = { match: vi.fn(async () => stored?.clone()), put: vi.fn(async (_key, response) => { stored = response; }) };
+    const first = await accountUsage(env,false,cache);
+    expect(first.status).toBe("partial");
+    expect(first.metrics.map(m=>m.value)).toEqual([42,1.8,null,12,2,300]);
+    expect(await accountUsage(env,true,cache)).toEqual(first);
+    expect(query).toHaveBeenCalledTimes(4);
+
+    vi.advanceTimersByTime(29 * 60_000);
+    expect(await accountUsage(env,false,cache)).toEqual(first);
+    expect(query).toHaveBeenCalledTimes(4);
+
+    vi.advanceTimersByTime(60_001);
+    const refreshed = await accountUsage(env,false,cache);
+    expect(refreshed.fetchedAt).toBeGreaterThan(first.fetchedAt!);
+    expect(query).toHaveBeenCalledTimes(8);
+  } finally {
+    vi.useRealTimers();
+  }
 });

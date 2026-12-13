@@ -9,7 +9,6 @@ const state = vi.hoisted(() => ({
   effects: [] as Array<() => void>,
   buttons: [] as any[],
   inputs: [] as any[],
-  switches: [] as any[],
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -36,12 +35,6 @@ vi.mock("@subboost/ui/components/ui/input", () => ({
     return null;
   },
 }));
-vi.mock("@subboost/ui/components/ui/switch-field", () => ({
-  SwitchField: (props: any) => {
-    state.switches.push(props);
-    return null;
-  },
-}));
 import { ApiKeySettings } from "./api-key-settings";
 
 const metadata = { id: "key-1", name: "Assistant", prefix: "sbk_example", permission: "mcp-read", expiresAt: "2026-12-01T00:00:00.000Z", lastUsedAt: null };
@@ -53,7 +46,6 @@ function render(values: Record<number, unknown> = {}, active = true) {
   state.effects = [];
   state.buttons = [];
   state.inputs = [];
-  state.switches = [];
   const tree = ApiKeySettings({ active });
   return { tree, html: renderToStaticMarkup(tree) };
 }
@@ -88,13 +80,14 @@ describe("API Key account controls", () => {
   it("creates a scoped expiring key, shows it once, and refreshes metadata", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(response({ key: "test-only-secret" })).mockResolvedValueOnce(response({ keys: [metadata] }));
     vi.stubGlobal("fetch", fetcher);
-    const { tree } = render({ 1: "Assistant", 2: true, 3: "30" });
+    const { tree } = render({ 1: "Assistant", 2: "mcp-read", 3: "30" });
     state.inputs[0].onChange({ target: { value: "New name" } });
     expect(state.setters[1]).toHaveBeenCalledWith("New name");
-    state.switches[0].onCheckedChange(false);
-    expect(state.setters[2]).toHaveBeenCalledWith(false);
-    elements(tree).find((element) => element.type === "select").props.onChange({ target: { value: "7" } });
+    const selects = elements(tree).filter((element) => element.type === "select");
+    selects[0].props.onChange({ target: { value: "7" } });
     expect(state.setters[3]).toHaveBeenCalledWith("7");
+    selects[1].props.onChange({ target: { value: "mcp-edit" } });
+    expect(state.setters[2]).toHaveBeenCalledWith("mcp-edit");
     state.buttons.find((button) => button.children === "创建 MCP 令牌").onClick();
     await vi.waitFor(() => expect(state.setters[5]).toHaveBeenLastCalledWith(false));
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ name: "Assistant", permission: "mcp-read", expiresInDays: 30 });
@@ -105,9 +98,15 @@ describe("API Key account controls", () => {
   it("copies and hides the one-time secret and reports clipboard errors", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const { html } = render({ 0: [metadata, { ...metadata, id: "second", permission: "mcp" }], 4: "test-only-secret", 6: "visible error" });
-    expect(html).toContain("只读");
+    const { html } = render({
+      0: [metadata, { ...metadata, id: "second", permission: "mcp-edit" }, { ...metadata, id: "third", permission: "mcp" }, { ...metadata, id: "fourth", permission: "write" }],
+      4: "test-only-secret",
+      6: "visible error",
+    });
+    expect(html).toContain("只读 · 脱敏");
+    expect(html).toContain("脱敏读写");
     expect(html).toContain("完整权限");
+    expect(html).toContain("旧密钥 · 已停用");
     expect(html).toContain("visible error");
     state.buttons.find((button) => button.children === "复制密钥").onClick();
     await vi.waitFor(() => expect(state.setters[7]).toHaveBeenCalledWith(true));

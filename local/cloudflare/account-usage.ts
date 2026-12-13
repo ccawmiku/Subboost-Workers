@@ -1,7 +1,7 @@
 // Adapted from ccawmiku/workers-chat (account-usage.ts, 2623af06).
 import type { AccountUsage, QuotaMetric } from "../src/lib/account-usage";
 
-const TTL = 300000, RETRY = 60000;
+const TTL = 1800000, RETRY = 60000;
 const object = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;

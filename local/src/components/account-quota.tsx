@@ -6,6 +6,35 @@ import { Button } from "@subboost/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@subboost/ui/components/ui/card";
 import { quotaNumber, quotaPercent, quotaProducts, type AccountUsage } from "../lib/account-usage";
 
+const QUOTA_CACHE_KEY = "subboost:account-quota-cache:v1";
+const QUOTA_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function isCacheableUsage(data: AccountUsage): boolean {
+  return data.fetchedAt !== null && (data.status === "ok" || data.status === "partial");
+}
+
+function readCachedUsage(): AccountUsage | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(QUOTA_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AccountUsage>;
+    if (typeof parsed.fetchedAt !== "number" || !Array.isArray(parsed.metrics) || typeof parsed.day !== "string") {
+      return null;
+    }
+    return parsed as AccountUsage;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUsage(data: AccountUsage) {
+  try {
+    globalThis.localStorage?.setItem(QUOTA_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage unavailability or quota limits.
+  }
+}
+
 export function AccountQuota() {
   const [usage, setUsage] = React.useState<AccountUsage | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -19,7 +48,9 @@ export function AccountQuota() {
     try {
       const res = await fetch("/api/usage/account" + (force ? "?refresh=1" : ""), { cache: "no-store" });
       if (!res.ok) throw Error();
-      setUsage(await res.json());
+      const next = await res.json() as AccountUsage;
+      setUsage(next);
+      if (isCacheableUsage(next)) writeCachedUsage(next);
     } catch {
       setFailed(true);
     } finally {
@@ -28,6 +59,17 @@ export function AccountQuota() {
     }
   }, []);
   React.useEffect(() => {
+    const cached = readCachedUsage();
+    if (cached) {
+      setUsage(cached);
+      const now = Date.now();
+      const fresh =
+        cached.fetchedAt !== null &&
+        now >= cached.fetchedAt &&
+        now - cached.fetchedAt < QUOTA_CACHE_TTL_MS &&
+        isCacheableUsage(cached);
+      if (fresh) return;
+    }
     void load(false);
   }, [load]);
   return (

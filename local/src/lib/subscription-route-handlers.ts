@@ -3,6 +3,7 @@ import { apiError, json, jsonBodyError, LOCAL_JSON_BODY_LIMITS, readJsonBody } f
 import {
   createSubscription,
   deleteSubscription,
+  duplicateSubscription,
   getSubscription,
   listSubscriptions,
   updateSubscription,
@@ -75,6 +76,23 @@ export async function deleteSubscriptionResponse(id: string) {
     const deleted = await deleteSubscription(admin.id, id);
     if (!deleted) return apiError("Subscription not found.", "NOT_FOUND", 404);
     return json({ success: true });
+  });
+}
+
+export async function duplicateSubscriptionResponse(request: Request, id: string) {
+  return withCurrentAdmin(async (admin) => {
+    const parsedBody = await readJsonBody(request, LOCAL_JSON_BODY_LIMITS.small);
+    if (!parsedBody.ok) return jsonBodyError(parsedBody);
+    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+      return apiError("Invalid JSON body.", "BAD_REQUEST", 400);
+    }
+    try {
+      const subscription = await duplicateSubscription(admin.id, id, parsedBody.value);
+      if (!subscription) return apiError("Subscription not found.", "NOT_FOUND", 404);
+      return json({ subscription: withRequestSubscriptionLinks(subscription, request) }, 201);
+    } catch (error) {
+      return apiError(error instanceof Error ? error.message : "Unable to duplicate subscription.", "BAD_REQUEST", 400);
+    }
   });
 }
 

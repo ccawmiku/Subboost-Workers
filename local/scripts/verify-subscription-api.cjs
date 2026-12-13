@@ -268,8 +268,18 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal((await tool("issue_source_token",{id:sourceId})).status,200);
     assert.equal((await tool("revoke_source_token",{id:sourceId})).status,200);
     assert.equal((await tool("delete_information_source",{id:sourceId})).status,200);
-    assert.equal((await tool("get_subscription", {id}, roAuth)).status,200);
+    const roList = await tool("list_subscriptions", {}, roAuth);
+    assert.equal(roList.status, 200);
+    assert.ok(!JSON.stringify(roList.body).includes(subToken));
+    assert.match(roList.body.subscriptions[0].token, /^__SB_SECRET_SUB_TOKEN_[a-f0-9]{12}__$/);
+    const roRead = await tool("get_subscription", {id}, roAuth);
+    assert.equal(roRead.status,200);
+    assert.ok(!JSON.stringify(roRead.body).includes("test-only"));
+    assert.ok(!JSON.stringify(roRead.body).includes(subToken));
+    assert.equal(roRead.body.subscription.nodes[0].server, "entry.example.test");
+    assert.match(roRead.body.subscription.nodes[0].password, /^__SB_SECRET_PASSWORD_[a-f0-9]{12}__$/);
     assert.equal((await tool("delete_subscription", {id}, roAuth)).body.error.code,-32602);
+    assert.equal((await tool("duplicate_subscription", {id, body:{}}, roAuth)).body.error.code,-32602);
     const editPath = url + "/edit";
     assert.equal((await call(editPath, "GET", undefined, serviceHeader)).status, 403);
     const editor = await tool("get_editor", {id}, roAuth);
@@ -307,6 +317,70 @@ process.chdir(path.resolve(__dirname, "../.."));
     const orderedYaml = await call(`/sub/${encodeURIComponent(subToken)}/config.yaml`);
     assert.ok(orderedYaml.body.includes("mixed-port: 7899"));
     assert.ok(orderedYaml.body.indexOf("DOMAIN-SUFFIX,example.test,REJECT") < orderedYaml.body.indexOf("DOMAIN,app.example.test,DIRECT"));
+
+    // 6b. Redacted read/write MCP tier (mcp-edit): hides secrets, allows editing, duplicating, and cross-sub copying
+    const rw = await call("/api/settings/api-keys", "POST", { name: "redacted-rw", permission: "mcp-edit", expiresInDays: 7 }, browserHeaders);
+    assert.equal(rw.status, 201);
+    const rwAuth = { Authorization: `Bearer ${rw.body.key}` };
+    const rwTools = (await rpc("tools/list", {}, rwAuth)).body.result.tools.map((t) => t.name);
+    assert.ok(rwTools.includes("create_subscription") && rwTools.includes("duplicate_subscription"));
+    assert.ok(!rwTools.includes("reset_subscription_link") && !rwTools.includes("issue_source_token") && !rwTools.includes("issue_feed_token"));
+    assert.equal((await tool("reset_subscription_link", { id, token: subToken }, rwAuth)).body.error.code, -32602);
+
+    const rwRead = await tool("get_subscription", { id }, rwAuth);
+    assert.equal(rwRead.status, 200);
+    assert.ok(!JSON.stringify(rwRead.body).includes("test-only"));
+    assert.ok(!JSON.stringify(rwRead.body).includes(subToken));
+    assert.equal(rwRead.body.subscription.token, roRead.body.subscription.token);
+
+    const forged = await tool("update_subscription", {
+      id,
+      version: JSON.parse(rwRead.headers.get("etag")),
+      body: { nodes: [{ ...rwRead.body.subscription.nodes[0], password: "__SB_SECRET_PASSWORD_000000000000__" }] },
+    }, rwAuth);
+    assert.equal(forged.body.error.code, -32602);
+
+    const rwRenamedNodes = rwRead.body.subscription.nodes.map((node, idx) => idx === 0 ? { ...node, name: "Entry-Renamed" } : node);
+    const rwUpdated = await tool("update_subscription", {
+      id,
+      version: JSON.parse(rwRead.headers.get("etag")),
+      body: { nodes: rwRenamedNodes },
+    }, rwAuth);
+    assert.equal(rwUpdated.status, 200, JSON.stringify(rwUpdated.body));
+    assert.ok(!JSON.stringify(rwUpdated.body).includes(subToken));
+    const afterRwBrowser = await call(url, "GET", undefined, userCookie);
+    assert.equal(afterRwBrowser.body.subscription.nodes[0].name, "Entry-Renamed");
+    assert.equal(afterRwBrowser.body.subscription.nodes[0].password, "test-only");
+
+    const duplicated = await tool("duplicate_subscription", { id, body: { name: "Duplicated-Sub" } }, rwAuth);
+    assert.equal(duplicated.status, 201, JSON.stringify(duplicated.body));
+    const dupId = duplicated.body.subscription.id;
+    assert.match(duplicated.body.subscription.token, /^__SB_SECRET_SUB_TOKEN_[a-f0-9]{12}__$/);
+    const dupBrowser = await call("/api/subscriptions/" + dupId, "GET", undefined, userCookie);
+    assert.equal(dupBrowser.status, 200);
+    assert.notEqual(dupBrowser.body.subscription.token, subToken);
+    assert.equal(dupBrowser.body.subscription.nodes[0].password, "test-only");
+    const dupYaml = await call(`/api/subscriptions/${encodeURIComponent(dupBrowser.body.subscription.token)}/config.yaml`);
+    assert.equal(dupYaml.status, 200);
+    assert.ok(dupYaml.body.includes("test-only") && !dupYaml.body.includes("__SB_SECRET_"));
+
+    const crossCopied = await tool("create_subscription", {
+      body: { name: "Cross-Copy", nodes: [{ ...rwRead.body.subscription.nodes[0], name: "Copied-Entry" }] },
+    }, rwAuth);
+    assert.equal(crossCopied.status, 201, JSON.stringify(crossCopied.body));
+    const crossId = crossCopied.body.subscription.id;
+    const crossBrowser = await call("/api/subscriptions/" + crossId, "GET", undefined, userCookie);
+    assert.equal(crossBrowser.body.subscription.nodes[0].password, "test-only");
+    const crossYaml = await call(`/api/subscriptions/${encodeURIComponent(crossBrowser.body.subscription.token)}/config.yaml`);
+    assert.equal(crossYaml.status, 200);
+    assert.ok(crossYaml.body.includes("test-only") && !crossYaml.body.includes("__SB_SECRET_"));
+    assert.equal((await tool("delete_subscription", { id: dupId }, rwAuth)).status, 200);
+    assert.equal((await tool("delete_subscription", { id: crossId }, rwAuth)).status, 200);
+
+    const fullDup = await tool("duplicate_subscription", { id, body: {} });
+    assert.equal(fullDup.status, 201);
+    assert.match(fullDup.body.subscription.token, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal((await tool("delete_subscription", { id: fullDup.body.subscription.id })).status, 200);
 
     const reset = await tool("reset_subscription_link", { id, token:subToken });
     assert.equal(reset.status,200);

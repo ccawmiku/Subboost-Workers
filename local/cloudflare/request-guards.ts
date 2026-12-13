@@ -12,7 +12,7 @@ function rejected(message: string, status = 413): Response {
 
 export async function guardSubscriptionMutation(request: Request): Promise<Response | null> {
   const path = new URL(request.url).pathname;
-  if (!/^\/api\/(subscriptions(?:\/[^/]+)?|templates(?:\/[^/]+)?)$/.test(path)) return null;
+  if (!/^\/api\/(subscriptions(?:\/[^/]+(?:\/duplicate)?)?|templates(?:\/[^/]+)?)$/.test(path)) return null;
   if (request.method !== "POST" && request.method !== "PATCH" && request.method !== "PUT") return null;
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return rejected("Configuration exceeds the 1 MiB personal plan limit.");
@@ -50,7 +50,10 @@ export async function guardSubscriptionMutation(request: Request): Promise<Respo
   if (Array.isArray(body.urls) && body.urls.length > MAX_SOURCES) {
     return rejected(`A subscription can have at most ${MAX_SOURCES} source URLs.`, 400);
   }
-  if (request.method === "POST" && path === "/api/subscriptions") {
+  if (
+    request.method === "POST" &&
+    (path === "/api/subscriptions" || /^\/api\/subscriptions\/[^/]+\/duplicate$/.test(path))
+  ) {
     const row = await getCloudflareEnv().DB.prepare(`SELECT COUNT(*) AS count FROM "Subscription"`).first<{ count: number }>();
     if ((row?.count ?? 0) >= MAX_SUBSCRIPTIONS) {
       return rejected(`This personal instance can have at most ${MAX_SUBSCRIPTIONS} subscriptions.`, 400);

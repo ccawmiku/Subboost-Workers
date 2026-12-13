@@ -4,14 +4,20 @@ import * as React from "react";
 import { Button } from "@subboost/ui/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@subboost/ui/components/ui/card";
 import { Input } from "@subboost/ui/components/ui/input";
-import { SwitchField } from "@subboost/ui/components/ui/switch-field";
 
+type McpPermission = "mcp-read" | "mcp-edit" | "mcp";
 type KeyMetadata = { id: string; name: string; prefix: string; permission: string; expiresAt: string; lastUsedAt: string | null };
+
+const permissionLabels: Record<string, string> = {
+  "mcp-read": "只读 · 脱敏",
+  "mcp-edit": "脱敏读写",
+  mcp: "完整权限",
+};
 
 export function ApiKeySettings({ active }: { active: boolean }) {
   const [keys, setKeys] = React.useState<KeyMetadata[]>([]);
   const [name, setName] = React.useState("");
-  const [readOnly, setReadOnly] = React.useState(false);
+  const [permission, setPermission] = React.useState<McpPermission>("mcp-edit");
   const [days, setDays] = React.useState("90");
   const [newKey, setNewKey] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -40,7 +46,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
       const response = await fetch("/api/settings/api-keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, permission: readOnly ? "mcp-read" : "mcp", expiresInDays: Number(days) }),
+        body: JSON.stringify({ name, permission, expiresInDays: Number(days) }),
       });
       const body = (await response.json()) as { key?: string; error?: string };
       if (!response.ok || !body.key) throw new Error(body.error || "创建失败");
@@ -92,7 +98,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p className="text-fg-60">完整权限允许读取密钥和订阅链接、新建、修改、重置及删除订阅。仅向可信 Agent 授权。</p>
+        <p className="text-fg-60">脱敏读写可新建、复制、编辑订阅并自动隐藏节点密钥与订阅下载链接；只读仅可查看脱敏配置；完整权限可读取原始密钥与轮换链接。</p>
         <p className="break-all rounded-lg bg-ink/5 p-3 font-mono text-xs">{active && typeof window !== "undefined" ? window.location.origin : ""}/api/subscriptions/mcp</p>
         <p className="text-xs text-fg-60">选择 Streamable HTTP，使用 Bearer 令牌。每个客户端建议单独创建。</p>
         <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="用途，例如：我的 AI 助手" aria-label="MCP 令牌 名称" />
@@ -107,7 +113,20 @@ export function ApiKeySettings({ active }: { active: boolean }) {
               ))}
             </select>
           </label>
-          <SwitchField label="只读" disabled={!active || busy} checked={readOnly} onCheckedChange={setReadOnly} appearance="plain" density="compact" />
+          <label className="flex items-center gap-2 text-fg-60">
+            权限
+            <select
+              value={permission}
+              disabled={!active || busy}
+              onChange={(event) => setPermission(event.target.value as McpPermission)}
+              aria-label="MCP 令牌 权限"
+              className="rounded border border-ink/10 bg-surface px-2 py-1"
+            >
+              <option value="mcp-edit">脱敏读写（推荐）</option>
+              <option value="mcp-read">只读（脱敏）</option>
+              <option value="mcp">完整权限（含原始密钥）</option>
+            </select>
+          </label>
           <Button variant="outline" size="sm" disabled={!active || busy || !name.trim()} onClick={() => void create()}>
             创建 MCP 令牌
           </Button>
@@ -145,7 +164,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
             <div key={key.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-ink/10 p-2">
               <div className="min-w-0 text-xs">
                 <p className="break-words text-fg-75">
-                  {key.name} · {key.permission === "mcp-read" ? "只读" : key.permission === "mcp" ? "完整权限" : "旧密钥 · 已停用"}
+                  {key.name} · {permissionLabels[key.permission] ?? "旧密钥 · 已停用"}
                 </p>
                 <p className="text-fg-50">
                   {key.prefix}… · 到期 {new Date(key.expiresAt).toLocaleDateString()}

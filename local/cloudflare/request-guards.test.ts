@@ -94,5 +94,15 @@ describe("cloudflare personal quota and payload guards", () => {
       body: JSON.stringify({ urls: ["https://example.com/1"] }),
     });
     await expect(guardSubscriptionMutation(allowed)).resolves.toBeNull();
+
+    subscriptionCount = 50;
+    const tooManyDuplicate = new Request("https://subboost.yaemiko.lol/api/subscriptions/sub-1/duplicate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const resDuplicate = await guardSubscriptionMutation(tooManyDuplicate);
+    expect(resDuplicate?.status).toBe(400);
+    await expect(resDuplicate?.json()).resolves.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 });
