@@ -3,15 +3,17 @@
 import * as React from "react";
 import { Gauge, RefreshCw } from "lucide-react";
 import { Button } from "@subboost/ui/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@subboost/ui/components/ui/dialog";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@subboost/ui/components/ui/card";
 import { quotaNumber, quotaPercent, quotaProducts, type AccountUsage } from "../lib/account-usage";
 
 export function AccountQuota() {
   const [usage, setUsage] = React.useState<AccountUsage | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
-  async function load(force: boolean) {
-    if (loading) return;
+  const loadingRef = React.useRef(false);
+  const load = React.useCallback(async (force: boolean) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     setFailed(false);
     try {
@@ -21,20 +23,24 @@ export function AccountQuota() {
     } catch {
       setFailed(true);
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
-  }
+  }, []);
+  React.useEffect(() => {
+    void load(false);
+  }, [load]);
   return (
-    <Dialog onOpenChange={open => { if (open) void load(false); }}>
-      <DialogTrigger asChild>
-        <Button variant="outline" className="w-full gap-2"><Gauge className="size-4" />查看 Cloudflare 额度</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Cloudflare 额度</DialogTitle>
-          <DialogDescription>全账号 · 免费套餐参考值 · 每日用量按 UTC 结算</DialogDescription>
-        </DialogHeader>
-        <div className="flex items-center justify-between text-xs text-fg-60" aria-live="polite">
+    <Card>
+      <CardHeader className="space-y-1.5">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Gauge className="size-4 text-fg-60" aria-hidden="true" />
+          Cloudflare 额度
+        </CardTitle>
+        <CardDescription>全账号 · 免费套餐参考值 · 每日用量按 UTC 结算</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-center justify-between gap-2 text-xs text-fg-60" aria-live="polite">
           <span>{loading ? "正在读取用量…" : usage?.fetchedAt ? "更新于 " + new Date(usage.fetchedAt).toLocaleString() : "等待统计数据"}</span>
           <Button variant="outline" size="sm" disabled={loading} onClick={() => void load(true)}>
             <RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} />刷新
@@ -43,7 +49,7 @@ export function AccountQuota() {
         {(failed || usage?.message) && <p role="status" className="text-sm text-warning-detail-fg">{failed ? "读取失败，请稍后重试。" : usage?.message}</p>}
         {usage && quotaProducts.map(product => (
           <section key={product} className="space-y-2">
-            <h3 className="text-sm font-semibold">{product}</h3>
+            <h4 className="text-sm font-semibold">{product}</h4>
             <div className="divide-y divide-ink/10 rounded-xl border border-ink/10 bg-surface px-4">
               {usage.metrics.filter(m => m.product === product).map(m => {
                 const pct = quotaPercent(m);
@@ -62,7 +68,7 @@ export function AccountQuota() {
             </div>
           </section>
         ))}
-      </DialogContent>
-    </Dialog>
+      </CardContent>
+    </Card>
   );
 }
