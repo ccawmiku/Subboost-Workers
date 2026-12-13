@@ -8,11 +8,11 @@
 
 ## 请求流
 
-- **入口与鉴权**。`fast-yaml.ts` 匿名交付 `/api/subscriptions/:token/config.yaml` 与 `/sub/:token/config.yaml` 的 `GET` 和 `HEAD` 请求。Worker 为管理路径验证 Access RS256 JWT，并对浏览器写操作执行同源检查。自动化订阅管理还要验证 `Authorization: Bearer sbk_...`。已退役的密码、TOTP 和 HTTP Cron 路径返回 `410 GONE`。
+- **入口与鉴权**。`fast-yaml.ts` 匿名交付 `/api/subscriptions/:token/config.yaml` 与 `/sub/:token/config.yaml` 的 `GET` 和 `HEAD` 请求。Worker 为管理路径验证 Access RS256 JWT，并对浏览器写操作执行同源检查。自动化请求使用 /mcp 专用 Bearer 令牌。已退役的密码、TOTP 和 HTTP Cron 路径返回 `410 GONE`。
 - **日志**。Worker 保留结构化应用日志，并关闭会采集完整请求 URL 的 Workers 调用日志和自动追踪。YAML 交付路径不记录请求级应用日志。
 - **D1 存储与适配**：`prisma.ts` 提供受控的 D1 SQL 适配，支持 `in`/`notIn`/`not`/`gt`/`gte`/`lt`/`lte`、多列排序与原生原子批处理（`subscription-atomic.ts`）。`local/cloudflare/migrations/` 为权威 D1 表结构源。
 - **Queue 后台任务**：处理来源预览（导入输入与结果在 D1 中加密）、订阅刷新、YAML 生成（支持创建/更新时直写预构建缓存）和规则索引分批拉取合成（避免触及免费 Worker 子请求上限）。
-- **额度约束**：每条订阅最多 100 个节点；个人实例最多 20 条订阅，每条最多 10 个来源。单个来源最多读取 512 KiB，保存配置请求最大 1 MiB。
+- **额度约束**：每条订阅最多 500 个节点；个人实例最多 50 条订阅，每条最多 10 个来源。单个来源最多读取 512 KiB，保存配置请求最大 1 MiB。
 
 公开 YAML 首次生成时可能返回 `503 PREPARING` 与 `Retry-After`。生成失败但有旧缓存时会继续交付旧版，并返回 `X-SubBoost-Stale: 1`。Workers 模式的来源返回 HTTP 403 时，编辑页可尝试由浏览器读取允许跨域的 HTTPS 来源，并提示此次尝试的结果。定时刷新使用保存时为每个来源选择的方式。
 

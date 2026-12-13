@@ -17,7 +17,7 @@ const localDashboardAdapter: DashboardSurfaceAdapter = {
   newSubscriptionHref: "/?newSubscription=1",
   templatesHref: "/templates",
   settingsHref: "/dashboard/settings",
-  settingsDescription: "查看本地管理员和运行状态",
+  settingsDescription: "管理 Access、MCP 和 Cloudflare 用量",
   autoUpdateIntervalPolicy: LOCAL_AUTO_UPDATE_POLICY,
   fetchSubscriptions: async () => {
     const response = await fetch("/api/subscriptions");

@@ -6,7 +6,7 @@
 
 ## 部署与使用
 
-按[部署教程](docs/CLOUDFLARE_DEPLOY.md)创建 Worker、D1、Queue 和 Cloudflare Access 应用，并从 [wrangler.example.jsonc](local/wrangler.example.jsonc) 创建自己的配置。通过 Access 登录管理界面，添加来源和规则，再保存订阅并复制 YAML 地址。每实例最多 20 条订阅，每条最多 10 个来源和 100 个节点。
+按[部署教程](docs/CLOUDFLARE_DEPLOY.md)创建 Worker、D1、Queue 和 Cloudflare Access 应用，并从 [wrangler.example.jsonc](local/wrangler.example.jsonc) 创建自己的配置。通过 Access 登录管理界面，添加来源和规则，再保存订阅并复制 YAML 地址。每实例最多 50 条订阅，每条最多 10 个来源和 500 个节点。查看[容量实测与适用范围](local/CLOUDFLARE_PERSONAL.md)和 [MCP 接入说明](docs/SUBSCRIPTION_API.md)。
 
 - 管理路径验证 Access JWT。下载客户端使用带令牌的 YAML 链接，教程列出了所需的 Access Bypass 路径。
 - D1 持久化订阅、设置和生成缓存。Queue 处理来源预览、刷新与 YAML 生成，Cron 定期调度。

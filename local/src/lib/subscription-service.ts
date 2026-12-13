@@ -29,7 +29,8 @@ import { normalizeLocalAutoUpdateIntervalSeconds } from "./auto-update-policy";
 import { scheduleSubscriptionYaml } from "./yaml-jobs";
 import { compareAndSetSubscriptionWithState, updateSubscriptionWithReset } from "./subscription-atomic";
 
-export const MAX_NODES_PER_SUBSCRIPTION = 100;
+import { MAX_NODES_PER_SUBSCRIPTION } from "./capacity";
+export { MAX_NODES_PER_SUBSCRIPTION };
 export const CACHE_TTL_SECONDS = 3600;
 
 export type SubscriptionRow = {
@@ -179,7 +180,7 @@ export function readSubscriptionSecrets(row: SubscriptionRow) {
 }
 
 export function formatSubscription(row: SubscriptionRow): SubscriptionSummary {
-  const secrets = readSubscriptionSecrets(row);
+  const secrets = { nodes: decryptJson<ParsedNode[]>(row.encryptedNodes, []), config: decryptJsonObject(row.encryptedConfig) };
   const subscriptionUrl = buildLocalSubscriptionUrl(row.token);
   return serializeSubscriptionSummaryData(row, secrets, {
     subscriptionUrl,

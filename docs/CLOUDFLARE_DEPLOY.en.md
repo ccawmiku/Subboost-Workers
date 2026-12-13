@@ -45,7 +45,7 @@ Local password, TOTP, and setup-token login have been replaced by Cloudflare Acc
    - `/api/health/live` (deployment checks for `{"ok":true,"service":"subboost-local"}`)
    Subscription management and `/api/health/ready` remain protected by Access.
 4. **Optional Public Subscription Origin**: Set `PUBLIC_SUBSCRIPTION_ORIGIN=https://sub.example.com` if you want generated links in the UI/API to use a dedicated public origin; existing `/api/subscriptions/<token>/config.yaml` and `/sub/<token>/config.yaml` URLs stay compatible across all bound Worker domains.
-5. **Optional API Key-only automation**. Configure Cloudflare Access path exceptions for the subscription API (`/api/subscriptions` and `/api/subscriptions/*`). Send `Authorization: Bearer sbk_...` using a scoped key from **Settings → API Key**. The Worker checks key expiry, revocation and permissions. Keep Access on the dashboard and account settings. Browser API requests use the verified Access session and same-origin checks for writes.
+5. **MCP**. Add a public path override for `/mcp` only on each management hostname. Keep Access on management APIs and retain public YAML routes. Use a new MCP token issued under Settings. See [MCP setup](SUBSCRIPTION_API.md). For account quotas, set `CF_ANALYTICS_ACCOUNT_ID` and store a dedicated Account Analytics Read token as `CF_ANALYTICS_TOKEN` in Worker secrets.
 
 > For local loopback development only (`localhost` / `127.0.0.1` / `[::1]`) without Access vars configured, `.dev.vars` may set `CF_ACCESS_DEV_BYPASS=true` and `CF_ACCESS_DEV_EMAIL=dev@example.com`. Production and non-loopback `Host` headers fail closed.
 
@@ -69,9 +69,9 @@ If upgrading an existing password/TOTP deployment:
 2. **Add Access vars without rotating encryption**: Add `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `CF_ACCESS_ALLOWED_EMAILS` (and optional `CF_ACCESS_ALLOWED_SERVICE_TOKENS`) to `wrangler.production.jsonc`. **Keep your existing `ENCRYPTION_KEY` unchanged.**
 3. **Deploy and verify**:
    - Run `node scripts/deploy-cloudflare.mjs production`.
-   - Sign in through Cloudflare Access and confirm existing subscriptions and **Settings -> Cloudflare Access / API Keys** load cleanly.
+   - Sign in through Cloudflare Access and confirm existing subscriptions and **Settings -> Cloudflare Access / MCP** load cleanly.
    - Verify unauthenticated `GET` to existing `/api/subscriptions/<token>/config.yaml` and `/sub/<token>/config.yaml` returns `200`.
-   - For API Key automation, run `node scripts/smoke-cloudflare.mjs production` with `SUBBOOST_API_KEY`.
+   - For MCP automation, run `node scripts/smoke-cloudflare.mjs production` with `SUBBOOST_MCP_TOKEN`.
    - Confirm retired password/TOTP endpoints (`POST /api/auth/login`, `POST /api/auth/totp`) return `410`.
 4. **Remove retired secrets (optional cleanup)**: Once verified, delete obsolete `JWT_SECRET`, `AUTH_PEPPER`, and `LOCAL_SETUP_TOKEN` secrets from the Worker (`npx wrangler secret delete <NAME>`). **Never delete or rotate `ENCRYPTION_KEY`**.
 

@@ -44,7 +44,7 @@ vi.mock("@subboost/ui/components/ui/switch-field", () => ({
 }));
 import { ApiKeySettings } from "./api-key-settings";
 
-const metadata = { id: "key-1", name: "Assistant", prefix: "sbk_example", permission: "read", expiresAt: "2026-12-01T00:00:00.000Z", lastUsedAt: null };
+const metadata = { id: "key-1", name: "Assistant", prefix: "sbk_example", permission: "mcp-read", expiresAt: "2026-12-01T00:00:00.000Z", lastUsedAt: null };
 const response = (body: unknown, ok = true) => ({ ok, json: async () => body });
 function render(values: Record<number, unknown> = {}, active = true) {
   state.index = 0;
@@ -78,7 +78,7 @@ describe("API Key account controls", () => {
     render({}, false);
     state.effects[0]();
     expect(state.setters[4]).toHaveBeenCalledWith("");
-    expect(state.buttons.find((button) => button.children === "创建 API Key").disabled).toBe(true);
+    expect(state.buttons.find((button) => button.children === "创建 MCP 令牌").disabled).toBe(true);
     fetcher.mockRejectedValueOnce(new Error("offline"));
     render();
     state.effects[0]();
@@ -95,9 +95,9 @@ describe("API Key account controls", () => {
     expect(state.setters[2]).toHaveBeenCalledWith(false);
     elements(tree).find((element) => element.type === "select").props.onChange({ target: { value: "7" } });
     expect(state.setters[3]).toHaveBeenCalledWith("7");
-    state.buttons.find((button) => button.children === "创建 API Key").onClick();
+    state.buttons.find((button) => button.children === "创建 MCP 令牌").onClick();
     await vi.waitFor(() => expect(state.setters[5]).toHaveBeenLastCalledWith(false));
-    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ name: "Assistant", permission: "read", expiresInDays: 30 });
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ name: "Assistant", permission: "mcp-read", expiresInDays: 30 });
     expect(state.setters[4]).toHaveBeenCalledWith("test-only-secret");
     expect(state.setters[0]).toHaveBeenCalledWith([metadata]);
   });
@@ -105,9 +105,9 @@ describe("API Key account controls", () => {
   it("copies and hides the one-time secret and reports clipboard errors", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const { html } = render({ 0: [metadata, { ...metadata, id: "second", permission: "write" }], 4: "test-only-secret", 6: "visible error" });
+    const { html } = render({ 0: [metadata, { ...metadata, id: "second", permission: "mcp" }], 4: "test-only-secret", 6: "visible error" });
     expect(html).toContain("只读");
-    expect(html).toContain("读写");
+    expect(html).toContain("完整权限");
     expect(html).toContain("visible error");
     state.buttons.find((button) => button.children === "复制密钥").onClick();
     await vi.waitFor(() => expect(state.setters[7]).toHaveBeenCalledWith(true));
@@ -147,7 +147,7 @@ describe("API Key account controls", () => {
 
     fetcher.mockResolvedValueOnce(response({ error: "name rejected" }, false));
     render({ 1: "AI" });
-    state.buttons.find((button) => button.children === "创建 API Key").onClick();
+    state.buttons.find((button) => button.children === "创建 MCP 令牌").onClick();
     await vi.waitFor(() => expect(state.setters[6]).toHaveBeenCalledWith("name rejected"));
   });
 });

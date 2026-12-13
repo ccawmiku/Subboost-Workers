@@ -1,3 +1,4 @@
+import { MAX_NODES_PER_SUBSCRIPTION } from "./capacity";
 import { CUSTOM_RULE_TYPES } from "@subboost/core/rules/custom-rule-types";
 import { LOAD_BALANCE_STRATEGIES, PROXY_GROUP_GROUP_TYPES } from "@subboost/core/types/config";
 import type { ConfigActions } from "@subboost/ui/store/config-store/definitions";
@@ -118,7 +119,7 @@ export const editorOperations = {
   clearNodes: args([]), removeNode: args([name]), renameNode: args([name, name]),
   bulkRenameNodes: args([list(object({ oldName: name, newName: name }, "oldName", "newName"), 100)]),
   restoreNodeName: args([name]), restoreDeletedNode: args([name]), moveNode: args([name, choice("up", "down")]),
-  setNodeOrder: args([name, integer(1, 100), names], 2), setNodeNameFilter: args([nodeFilter]),
+  setNodeOrder: args([name, integer(1, MAX_NODES_PER_SUBSCRIPTION), names], 2), setNodeNameFilter: args([nodeFilter]),
 
   setTemplate: args([templateType]), applyTemplateConfig: args([template]), setAppliedTemplateId: args([union(id, nil)]),
   setEnabledProxyGroups: args([names]), toggleProxyGroup: args([id]), hideProxyGroup: args([id]), restoreHiddenProxyGroup: args([id]),

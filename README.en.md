@@ -6,7 +6,7 @@ An unofficial Cloudflare edition of [SubBoost](https://github.com/SubBoost/subbo
 
 ## Deploy and use
 
-Use the [deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) to provision a Worker, D1 database, Queue, and Cloudflare Access application. Create an instance-specific configuration from [wrangler.example.jsonc](local/wrangler.example.jsonc). Sign in with Access, add sources and rules, save a subscription, and copy its YAML URL. Each instance supports up to 20 subscriptions, with at most 10 sources and 100 nodes per subscription.
+Use the [deployment guide](docs/CLOUDFLARE_DEPLOY.en.md) to provision a Worker, D1 database, Queue, and Cloudflare Access application. Create an instance-specific configuration from [wrangler.example.jsonc](local/wrangler.example.jsonc). Sign in with Access, add sources and rules, save a subscription, and copy its YAML URL. Each instance supports up to 50 subscriptions, with at most 10 sources and 500 nodes per subscription.
 
 - Administrative routes verify Access JWTs. Download clients use tokenized YAML URLs. The deployment guide explains the required Access Bypass paths.
 - D1 stores subscriptions, settings, and generated YAML. A Queue runs source previews, refreshes, and YAML generation, and a Cron trigger schedules periodic work.

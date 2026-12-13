@@ -1,3 +1,4 @@
+import { invokeTool } from "./mcp-client.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { checkCloudflareLive } from "./check-cloudflare-live.mjs";
 
@@ -12,7 +13,7 @@ if (!base) throw new Error("Provide the site URL or set SUBBOOST_PUBLIC_URL.");
 
 const serviceClientId = process.env.CF_ACCESS_CLIENT_ID || "";
 const serviceClientSecret = process.env.CF_ACCESS_CLIENT_SECRET || "";
-const apiKey = process.env.SUBBOOST_API_KEY || "";
+const apiKey = process.env.SUBBOOST_MCP_TOKEN || "";
 
 const accessHeaders = serviceClientId && serviceClientSecret
   ? { "CF-Access-Client-Id": serviceClientId, "CF-Access-Client-Secret": serviceClientSecret }
@@ -37,13 +38,11 @@ if (serviceClientId && serviceClientSecret) {
 }
 
 if (!apiKey) {
-  console.log(`${target}: public health check passed. Set SUBBOOST_API_KEY to test subscription routes.`);
+  console.log(`${target}: public health check passed. Set SUBBOOST_MCP_TOKEN to test subscription routes.`);
   process.exit(0);
 }
 
-const list = await call("/api/subscriptions", { headers: { Authorization: `Bearer ${apiKey}` } });
-assert(list.status === 200, `Subscription list failed: ${list.status}`);
-const subscriptions = (await list.json()).subscriptions;
+const { data: { subscriptions } } = await invokeTool(base, {...accessHeaders, Authorization: "Bearer " + apiKey}, "list_subscriptions");
 for (const subscription of subscriptions) {
   for (const urlPath of [
     `/api/subscriptions/${encodeURIComponent(subscription.token)}/config.yaml`,
@@ -53,4 +52,4 @@ for (const subscription of subscriptions) {
     assert(response.status === 200 || response.status === 503, `Unexpected YAML response: ${response.status}`);
   }
 }
-console.log(`${target}: health, API key listing, and ${subscriptions.length} public YAML endpoints passed.`);
+console.log(`${target}: health, MCP listing, and ${subscriptions.length} public YAML endpoints passed.`);

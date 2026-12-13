@@ -1,8 +1,7 @@
+import { MAX_SOURCES, MAX_SUBSCRIPTIONS } from "../src/lib/capacity";
 import { getCloudflareEnv } from "./env";
 
 const MAX_BODY_BYTES = 1024 * 1024;
-const MAX_SOURCES = 10;
-const MAX_SUBSCRIPTIONS = 20;
 
 function rejected(message: string, status = 413): Response {
   return new Response(JSON.stringify({ error: message, code: status === 413 ? "PAYLOAD_TOO_LARGE" : "VALIDATION_ERROR" }), {

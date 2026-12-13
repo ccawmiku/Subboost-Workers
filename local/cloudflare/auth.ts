@@ -12,6 +12,14 @@ export type HumanAuthCheckResult =
   | { ok: true; admin: CurrentAdmin }
   | Extract<AccessAuthResult, { ok: false }>;
 
+// Vinext bundles the Worker entry and RSC route handlers separately.
+// Share only the context carrier. Identities live exclusively in the async scope.
+const runtime = globalThis as typeof globalThis & { subboostAgentScope?: AsyncLocalStorage<CurrentAdmin> };
+const agentStorage = runtime.subboostAgentScope ??= new AsyncLocalStorage<CurrentAdmin>();
+export function runWithAgent<T>(admin: CurrentAdmin, fn: () => Promise<T>) {
+  return agentStorage.run(admin, fn);
+}
+
 const accessRequestStorage = new AsyncLocalStorage<Request>();
 
 function deriveUsername(email: string): string {
@@ -76,6 +84,8 @@ export async function adminFromAccessRequest(request: Request): Promise<CurrentA
 
 /** Returns the authenticated administrator within an active Worker/App Router request scope. */
 export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
+  const agent = agentStorage.getStore();
+  if (agent) return agent;
   const activeRequest = accessRequestStorage.getStore();
   if (activeRequest) {
     return adminFromAccessRequest(activeRequest);

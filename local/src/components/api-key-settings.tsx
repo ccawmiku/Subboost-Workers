@@ -19,7 +19,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
   const [copied, setCopied] = React.useState(false);
   const load = React.useCallback(async () => {
     const response = await fetch("/api/settings/api-keys", { cache: "no-store" });
-    if (!response.ok) throw new Error("加载 API Key 失败");
+    if (!response.ok) throw new Error("加载 MCP 令牌 失败");
     const body = (await response.json()) as { keys: KeyMetadata[] };
     setKeys(body.keys);
   }, []);
@@ -29,7 +29,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
       setNewKey("");
       return;
     }
-    void load().catch(() => setError("加载 API Key 失败，请刷新重试"));
+    void load().catch(() => setError("加载 MCP 令牌 失败，请刷新重试"));
   }, [active, load]);
   const create = async () => {
     setBusy(true);
@@ -40,7 +40,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
       const response = await fetch("/api/settings/api-keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, permission: readOnly ? "read" : "write", expiresInDays: Number(days) }),
+        body: JSON.stringify({ name, permission: readOnly ? "mcp-read" : "mcp", expiresInDays: Number(days) }),
       });
       const body = (await response.json()) as { key?: string; error?: string };
       if (!response.ok || !body.key) throw new Error(body.error || "创建失败");
@@ -84,7 +84,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle className="text-base">AI / API Key</CardTitle>
+        <CardTitle className="text-base">MCP 访问</CardTitle>
         {keys.length > 0 ? (
           <Button size="sm" variant="ghost" disabled={!active || busy} onClick={() => void revokeAll()}>
             全部撤销
@@ -92,12 +92,14 @@ export function ApiKeySettings({ active }: { active: boolean }) {
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p className="text-fg-60">授权 AI 读取或修改本账户订阅、刷新节点，与前端共用接口和校验。密钥不能管理账户、创建或删除订阅。</p>
-        <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="用途，例如：我的 AI 助手" aria-label="API Key 名称" />
+        <p className="text-fg-60">完整权限允许读取密钥和订阅链接、新建、修改、重置及删除订阅。仅向可信 Agent 授权。</p>
+        <p className="break-all rounded-lg bg-ink/5 p-3 font-mono text-xs">{active && typeof window !== "undefined" ? window.location.origin : ""}/mcp</p>
+        <p className="text-xs text-fg-60">选择 Streamable HTTP，使用 Bearer 令牌。每个客户端建议单独创建。</p>
+        <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="用途，例如：我的 AI 助手" aria-label="MCP 令牌 名称" />
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-fg-60">
             有效期
-            <select value={days} onChange={(event) => setDays(event.target.value)} aria-label="API Key 有效期" className="rounded border border-ink/10 bg-surface px-2 py-1">
+            <select value={days} onChange={(event) => setDays(event.target.value)} aria-label="MCP 令牌 有效期" className="rounded border border-ink/10 bg-surface px-2 py-1">
               {[7, 30, 90, 365].map((value) => (
                 <option key={value} value={value}>
                   {value} 天
@@ -107,13 +109,13 @@ export function ApiKeySettings({ active }: { active: boolean }) {
           </label>
           <SwitchField label="只读" disabled={!active || busy} checked={readOnly} onCheckedChange={setReadOnly} appearance="plain" density="compact" />
           <Button variant="outline" size="sm" disabled={!active || busy || !name.trim()} onClick={() => void create()}>
-            创建 API Key
+            创建 MCP 令牌
           </Button>
         </div>
         {newKey && (
           <div className="space-y-2 rounded border border-ink/10 p-3">
             <p className="text-fg-70">完整密钥仅显示这一次，请保存到密码管理器或 AI 工具的密钥设置中。</p>
-            <textarea readOnly value={newKey} aria-label="新建的 API Key" className="w-full resize-none rounded bg-ink/5 p-2 font-mono text-xs" />
+            <textarea readOnly value={newKey} aria-label="新建的 MCP 令牌" className="w-full resize-none rounded bg-ink/5 p-2 font-mono text-xs" />
             <div className="flex gap-2">
               <Button
                 size="sm"
@@ -143,7 +145,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
             <div key={key.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-ink/10 p-2">
               <div className="min-w-0 text-xs">
                 <p className="break-words text-fg-75">
-                  {key.name} · {key.permission === "read" ? "只读" : "读写"}
+                  {key.name} · {key.permission === "mcp-read" ? "只读" : key.permission === "mcp" ? "完整权限" : "旧密钥 · 已停用"}
                 </p>
                 <p className="text-fg-50">
                   {key.prefix}… · 到期 {new Date(key.expiresAt).toLocaleDateString()}
@@ -155,10 +157,6 @@ export function ApiKeySettings({ active }: { active: boolean }) {
             </div>
           ))}
         </div>
-        <a href="/api/subscriptions/schema" target="_blank" rel="noreferrer" className="inline-block text-xs text-fg-70 underline">
-          打开 AI 接口说明（OpenAPI）
-        </a>
-        <p className="text-xs text-fg-50">AI 可通过订阅的 /edit 接口读取规则顺序、预览并保存编辑。使用 Bearer API Key，提交时在 If-Match 中带上读取时返回的 ETag。</p>
       </CardContent>
     </Card>
   );

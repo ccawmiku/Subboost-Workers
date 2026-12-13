@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("lucide-react", () => ({
+  X: () => null,
+  Gauge: () => null,
+  RefreshCw: () => null,
   LogOut: () => React.createElement("span", null, "LogOut"),
   Network: () => React.createElement("span", null, "Network"),
   ServerCog: () => React.createElement("span", null, "ServerCog"),
@@ -79,7 +82,7 @@ vi.mock("@local/components/local-login", () => ({
   LocalLogin: () => React.createElement("main", null, "LocalLogin"),
 }));
 
-vi.mock("@local/components/api-key-settings", () => ({ ApiKeySettings: () => React.createElement("div", null, "API Key settings") }));
+vi.mock("@local/components/api-key-settings", () => ({ ApiKeySettings: () => React.createElement("div", null, "MCP settings") }));
 vi.mock("@local/components/cloudflare-access-card", () => ({ CloudflareAccessCard: () => React.createElement("div", null, "Access card") }));
 
 import DashboardPage from "./dashboard/page";
@@ -241,35 +244,14 @@ describe("local app pages and adapters", () => {
     await expect(mocks.dashboardAdapter.resetSubscriptionLink("sub 1", "old")).rejects.toThrow("stale link");
   });
 
-  it("renders local settings for anonymous and authenticated states", async () => {
-    let html = renderToStaticMarkup(React.createElement(SettingsPage));
-    expect(html).toContain("未登录");
-    expect(html).toContain("允许本机和局域网订阅");
-    expect(html).toContain("本机、局域网及其他保留地址都可作为订阅源");
-    expect(html).toContain("/api/health/live");
-    expect(mocks.buttons.find((button: any) => button.variant === "destructive")).toMatchObject({
-      disabled: true,
-    });
-    expect(mocks.switches[0]).toMatchObject({ checked: false, disabled: true });
-
-    vi.stubGlobal("window", { location: { href: "" } });
-    mocks.buttons = [];
-    mocks.switches = [];
+  it("replaces server settings with Access, MCP and account quotas", () => {
     mocks.userState = {
-      fetchUser: vi.fn(),
-      logout: vi.fn(),
-      user: { username: "admin", subscriptionCount: 2, quota: { maxSubscriptions: 9999 } },
+      fetchUser: vi.fn(), logout: vi.fn(),
+      user: { username: "admin", subscriptionCount: 2, quota: { maxSubscriptions: 50 } },
     };
-    html = renderToStaticMarkup(React.createElement(SettingsPage));
-    expect(html).toContain("admin");
-    expect(html).toContain("2 / 9999");
-    const logoutButton = mocks.buttons.find((button: any) => button.variant === "destructive");
-    expect(logoutButton).toMatchObject({ disabled: false });
-    expect(mocks.switches[0]).toMatchObject({ checked: false, disabled: true });
-    logoutButton.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(mocks.userState.logout).toHaveBeenCalledTimes(1);
-    expect(window.location.href).toBe("/login");
+    const html = renderToStaticMarkup(React.createElement(SettingsPage));
+    expect(html).toContain("查看 Cloudflare 额度");
+    expect(html).toContain("MCP");
+    expect(html).not.toMatch(/本地管理员|允许本机和局域网订阅|运行端点|dash.cloudflare.com/);
   });
 });

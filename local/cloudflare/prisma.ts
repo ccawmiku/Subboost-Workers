@@ -1,3 +1,4 @@
+import { MAX_SUBSCRIPTIONS } from "../src/lib/capacity";
 import type { PrismaClient } from "../src/generated/prisma";
 import { getCloudflareEnv } from "./env";
 
@@ -156,8 +157,14 @@ function model(table: ModelName) {
       if (!("createdAt" in data) && table !== "JobLeaseLock") data.createdAt = now;
       if (!("updatedAt" in data) && table !== "RevokedSession") data.updatedAt = now;
       const fields = Object.keys(data);
-      await getCloudflareEnv().DB.prepare(`INSERT INTO ${name} (${fields.map(identifier).join(", ")}) VALUES (${fields.map(() => "?").join(", ")})`)
+      const placeholders = fields.map(() => "?").join(", ");
+      // Check inside the write too, so concurrent creates cannot overshoot the cap.
+      const clause = table === "Subscription"
+        ? `SELECT ${placeholders} WHERE (SELECT COUNT(*) FROM "Subscription") < ${MAX_SUBSCRIPTIONS}`
+        : `VALUES (${placeholders})`;
+      const inserted = await getCloudflareEnv().DB.prepare(`INSERT INTO ${name} (${fields.map(identifier).join(", ")}) ${clause}`)
         .bind(...fields.map((field) => encode(data[field]))).run();
+      if (table === "Subscription" && inserted.meta.changes === 0) throw new Error(`最多可保存 ${MAX_SUBSCRIPTIONS} 条订阅`);
       const result = await this.findUnique({ where: { [keys[table]]: data[keys[table]] }, select: args.select, include: args.include });
       if (!result) throw new Error("Created row not found");
       return result;

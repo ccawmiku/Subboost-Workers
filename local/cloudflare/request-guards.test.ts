@@ -65,7 +65,7 @@ describe("cloudflare personal quota and payload guards", () => {
     await expect(res2?.json()).resolves.toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
   });
 
-  it("enforces max 10 source URLs and max 20 subscriptions per personal instance", async () => {
+  it("enforces max 10 source URLs and max 50 subscriptions per personal instance", async () => {
     const tooManyUrls = new Request("https://subboost.yaemiko.lol/api/subscriptions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -77,7 +77,7 @@ describe("cloudflare personal quota and payload guards", () => {
     expect(resUrls?.status).toBe(400);
     await expect(resUrls?.json()).resolves.toMatchObject({ code: "VALIDATION_ERROR" });
 
-    subscriptionCount = 20;
+    subscriptionCount = 50;
     const tooManySubs = new Request("https://subboost.yaemiko.lol/api/subscriptions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -87,7 +87,7 @@ describe("cloudflare personal quota and payload guards", () => {
     expect(resSubs?.status).toBe(400);
     await expect(resSubs?.json()).resolves.toMatchObject({ code: "VALIDATION_ERROR" });
 
-    subscriptionCount = 19;
+    subscriptionCount = 49;
     const allowed = new Request("https://subboost.yaemiko.lol/api/subscriptions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
