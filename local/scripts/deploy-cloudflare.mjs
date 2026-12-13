@@ -73,6 +73,8 @@ generated.topLevelName = source.name;
 generated.compatibility_date = source.compatibility_date;
 generated.compatibility_flags = source.compatibility_flags;
 generated.triggers = source.triggers;
+// Keep local workerd offline. Only the deployed Worker queries account analytics.
+generated.analytics = source.analytics ?? { binding: "ANALYTICS_SQL" };
 generated.queues = source.queues;
 generated.d1_databases = source.d1_databases.map((dbConfig) => ({ ...dbConfig, migrations_dir: "../../cloudflare/migrations" }));
 for (const field of ["account_id", "routes", "workers_dev", "preview_urls", "vars", "keep_vars", "observability", "limits", "placement"]) {

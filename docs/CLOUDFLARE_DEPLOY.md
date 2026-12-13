@@ -49,7 +49,7 @@ Copy-Item wrangler.example.jsonc wrangler.production.jsonc
    - `/api/health/live`（部署脚本用它验证 Worker 返回 `{"ok":true,"service":"subboost-local"}`）
    Worker 允许匿名拉取上述 YAML 和 liveness 路径。订阅管理接口及 `/api/health/ready` 继续由 Access 保护。
 4. **可选：拆分公开订阅域名**：如希望界面与接口默认生成独立的公开订阅链接域名，可设置 `PUBLIC_SUBSCRIPTION_ORIGIN=https://sub.example.com`；即使设置，已部署的所有绑定域名上的 `/api/subscriptions/<token>/config.yaml` 与 `/sub/<token>/config.yaml` 仍同时有效。
-5. **MCP**。在每个管理域名的 Access 应用中为 `/api/subscriptions/mcp` 添加公共路径例外。保留公开 YAML 路径，收回旧版针对整个订阅管理和信息管理 API 的例外。详见 [MCP 部署与验证](SUBSCRIPTION_API.md)。全账号额度需要 `CF_ANALYTICS_ACCOUNT_ID` 和 Worker Secret `CF_ANALYTICS_TOKEN`，令牌只授予对应账号的 Account Analytics Read 权限。
+5. **MCP**。在每个管理域名的 Access 应用中为 `/api/subscriptions/mcp` 添加公共路径例外。保留公开 YAML 路径，收回旧版针对整个订阅管理和信息管理 API 的例外。详见 [MCP 部署与验证](SUBSCRIPTION_API.md)。部署脚本自动启用 Analytics SQL 绑定，按账号查询用量，无需另配统计令牌。
 
 > 本地纯开发调试（仅 `localhost` / `127.0.0.1` / `[::1]` 回环地址）且未配置 `CF_ACCESS_TEAM_DOMAIN` 与 `CF_ACCESS_AUD` 时，可设置 `.dev.vars` 中的 `CF_ACCESS_DEV_BYPASS=true` 与 `CF_ACCESS_DEV_EMAIL=dev@example.com`；非回环主机名或生产环境会自动拒绝绕过（Fail-closed）。
 
