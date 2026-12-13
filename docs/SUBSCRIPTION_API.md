@@ -4,7 +4,11 @@
 
 在 Access 后台的“账户设置 → MCP 访问”给每个客户端签发单独令牌。完整令牌只显示一次，数据库只保存摘要。使用 Streamable HTTP，地址为管理域名下的 `/api/subscriptions/mcp`，令牌通过 `Authorization: Bearer <MCP_TOKEN>` 传入。旧版 API Key 已停用，不能升级为 MCP 令牌。旧密钥可从同一页面撤销。
 
-完整权限可以新建链接、导出完整订阅数据、编辑规则、刷新、重置链接、删除、管理模板和信息节点。只读权限也能看到订阅链接、节点和来源等敏感数据。两种令牌都不能管理 MCP 凭据、Access、Tunnel 凭据或读取全账号统计。
+MCP 令牌分为三级权限（均不得管理 MCP 凭据、Access、Tunnel 凭据或读取全账号统计）：
+
+- **只读（脱敏）`mcp-read`**：仅开放 GET 工具，且所有节点密钥、源 URL 凭据与订阅下载链接/Token 均被确定性占位符替换。
+- **脱敏读写 `mcp-edit`（推荐日常默认）**：可新建（`create_subscription`）、复制（`duplicate_subscription`）、编辑、刷新、删除订阅与管理模板/规则，并对相同敏感凭据使用同一占位符，支持改名/调序/跨订阅复制节点并在写回时透明还原为真实密钥；禁用 `reset_subscription_link`、`issue_source_token`、`issue_feed_token` 等会返回明文新密钥的工具。
+- **完整权限 `mcp`**：可读取原始节点密钥、原始订阅下载链接，并执行重置链接与签发信息节点令牌等全量操作。仅向完全可信环境授权。
 
 Codex 配置示例，令牌通过独立环境变量提供。
 
@@ -22,7 +26,7 @@ bearer_token_env_var = "SUBBOOST_MCP_TOKEN"
 
 ## 工具
 
-`tools/list` 根据令牌权限列出可用工具。`create_subscription` 接受 `{"body":{"name":"示例","urls":["https://example.org/feed"]}}`，返回 `data.subscription.yamlUrl`。仅填来源时需要刷新或先用 `import_source` 和 `import_status` 得到节点。`get_subscription` 导出完整配置。更新时传回 `version`。`reset_subscription_link` 使用当前订阅的 `token`，`delete_subscription` 使用 `id`。重置或删除后旧链接失效。信息聚合订阅由 `create_information_feed` 创建，`issue_feed_token` 签发链接。
+`tools/list` 根据令牌权限列出可用工具。`create_subscription` 接受 `{"body":{"name":"示例","urls":["https://example.org/feed"]}}`，返回 `data.subscription.yamlUrl`。`duplicate_subscription` 接受 `{"id":"<订阅ID>","body":{}}`（或 `body:{"name":"新名称"}`），将当前订阅复制为新订阅并生成全新订阅链接。仅填来源时需要刷新或先用 `import_source` 和 `import_status` 得到节点。`get_subscription` 导出完整配置。更新时传回 `version`。`reset_subscription_link` 使用当前订阅的 `token`，`delete_subscription` 使用 `id`。重置或删除后旧链接失效。信息聚合订阅由 `create_information_feed` 创建，`issue_feed_token` 签发链接。
 
 下表为工具复用的后台接口，浏览器由 Access 鉴权。MCP 客户端使用 `get_editor`、`editor_schema`、`edit_subscription`，将下文的请求体放入 `body`，将 ETag 去掉引号后作为 `version` 传入。工具结果文本包含 `status`、`data` 和可用时的 `version`。
 

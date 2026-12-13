@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   apiError: vi.fn(),
   createSubscription: vi.fn(),
   deleteSubscription: vi.fn(),
+  duplicateSubscription: vi.fn(),
   getSubscription: vi.fn(),
   json: vi.fn(),
   jsonBodyError: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("@local/lib/http", () => ({
 vi.mock("@local/lib/subscription-service", () => ({
   createSubscription: mocks.createSubscription,
   deleteSubscription: mocks.deleteSubscription,
+  duplicateSubscription: mocks.duplicateSubscription,
   getSubscription: mocks.getSubscription,
   listSubscriptions: mocks.listSubscriptions,
   refreshSubscription: mocks.refreshSubscription,

@@ -28,7 +28,15 @@ export async function createSubscriptionApiKey(ownerId: string, body: Record<str
   const permission = body.permission ?? "write";
   if (!name || name.length > 80) throw new Error("名称应为 1–80 个字符");
   if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 365) throw new Error("有效期应为 1–365 天");
-  if (permission !== "read" && permission !== "write" && permission !== "mcp" && permission !== "mcp-read") throw new Error("权限无效");
+  if (
+    permission !== "read" &&
+    permission !== "write" &&
+    permission !== "mcp" &&
+    permission !== "mcp-edit" &&
+    permission !== "mcp-read"
+  ) {
+    throw new Error("权限无效");
+  }
   if ((await prisma.subscriptionApiKey.count({ where: { ownerId, revokedAt: null } })) >= 20) {
     throw new Error("最多保留 20 个 API Key，请先撤销旧密钥");
   }
@@ -80,7 +88,7 @@ export async function authenticateSubscriptionApiKey(request: Request): Promise<
   if (!match) return null;
   const row = await prisma.subscriptionApiKey.findUnique({ where: { keyHash: digest(match[1]) } });
   if (!row || row.revokedAt || row.expiresAt.getTime() <= Date.now()) return null;
-  if (match[1].startsWith("sbm_") !== ["mcp", "mcp-read"].includes(row.permission)) return null;
+  if (match[1].startsWith("sbm_") !== ["mcp", "mcp-edit", "mcp-read"].includes(row.permission)) return null;
   const admin = await prisma.localAdmin.findUnique({
     where: { id: row.ownerId },
     select: { id: true, username: true, passwordHash: true },

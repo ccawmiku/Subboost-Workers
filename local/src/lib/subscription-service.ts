@@ -214,6 +214,28 @@ export async function listSubscriptions(ownerId: string): Promise<SubscriptionSu
   return rows.map(formatSubscription);
 }
 
+async function scheduleValidatedYaml(
+  row: SubscriptionRow,
+  validatedYaml: string | null,
+  subscriptionInfo: Record<string, unknown>
+) {
+  await scheduleSubscriptionYaml(
+    row.token,
+    validatedYaml
+      ? {
+          subscriptionId: row.id,
+          sourceUpdatedAt: row.updatedAt.toISOString(),
+          yaml: validatedYaml,
+          name: row.name,
+          subscriptionInfo,
+          cacheExpirySeconds: CACHE_TTL_SECONDS,
+          autoUpdateIntervalSeconds: row.autoUpdateInterval,
+          isAdmin: true,
+        }
+      : undefined
+  );
+}
+
 export async function createSubscription(ownerId: string, body: unknown): Promise<SubscriptionSummary> {
   if (!isRecord(body)) {
     throw new Error("Invalid request body.");
@@ -243,21 +265,41 @@ export async function createSubscription(ownerId: string, body: unknown): Promis
     },
     include: { autoUpdateState: true },
   });
-  await scheduleSubscriptionYaml(
-    row.token,
-    validatedYaml
-      ? {
-          subscriptionId: row.id,
-          sourceUpdatedAt: row.updatedAt.toISOString(),
-          yaml: validatedYaml,
-          name: row.name,
-          subscriptionInfo,
-          cacheExpirySeconds: CACHE_TTL_SECONDS,
-          autoUpdateIntervalSeconds: row.autoUpdateInterval,
-          isAdmin: true,
-        }
-      : undefined
-  );
+  await scheduleValidatedYaml(row, validatedYaml, subscriptionInfo);
+  return formatSubscription(row);
+}
+
+export async function duplicateSubscription(
+  ownerId: string,
+  id: string,
+  body?: unknown
+): Promise<SubscriptionSummary | null> {
+  if (body !== undefined && body !== null && !isRecord(body)) {
+    throw new Error("Invalid request body.");
+  }
+  const current = await prisma.subscription.findFirst({ where: { id, ownerId }, include: { autoUpdateState: true } });
+  if (!current) return null;
+
+  const secrets = readSubscriptionSecrets(current);
+  const customName = isRecord(body) ? normalizeSubscriptionName(body.name) : "";
+  const name = customName || normalizeSubscriptionName(`${current.name} (副本)`) || current.name;
+  const validatedYaml = generateValidatedSubscriptionYaml(secrets.nodes, secrets.config);
+
+  const row = await prisma.subscription.create({
+    data: {
+      ownerId,
+      name,
+      token: generateLocalSubscriptionToken(),
+      isPrimary: false,
+      encryptedUrls: encryptJson(secrets.urls),
+      encryptedNodes: encryptJson(secrets.nodes),
+      encryptedConfig: encryptJson(secrets.config),
+      encryptedSubscriptionInfo: encryptJson(secrets.subscriptionInfo),
+      autoUpdateInterval: current.autoUpdateInterval,
+    },
+    include: { autoUpdateState: true },
+  });
+  await scheduleValidatedYaml(row, validatedYaml, secrets.subscriptionInfo);
   return formatSubscription(row);
 }
 
@@ -315,21 +357,7 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
   const row = expectedUpdatedAt
     ? await updateSubscriptionWithReset(current.id, data, resetAutoUpdateState, expectedUpdatedAt)
     : await updateSubscriptionWithReset(current.id, data, resetAutoUpdateState);
-  await scheduleSubscriptionYaml(
-    row.token,
-    validatedYaml
-      ? {
-          subscriptionId: row.id,
-          sourceUpdatedAt: row.updatedAt.toISOString(),
-          yaml: validatedYaml,
-          name: row.name,
-          subscriptionInfo: nextSubscriptionInfo,
-          cacheExpirySeconds: CACHE_TTL_SECONDS,
-          autoUpdateIntervalSeconds: row.autoUpdateInterval,
-          isAdmin: true,
-        }
-      : undefined
-  );
+  await scheduleValidatedYaml(row, validatedYaml, nextSubscriptionInfo);
   return formatSubscription(row);
 }
 

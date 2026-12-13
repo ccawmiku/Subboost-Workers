@@ -54,6 +54,8 @@ describe("subscription API Keys", () => {
   it("returns the full secret once, stores only its digest and exposes metadata-only lists", async () => {
     const result = await createSubscriptionApiKey("owner", { name: "AI", permission: "read", expiresInDays: 30 });
     expect(result.key).toMatch(/^sbk_[A-Za-z0-9_-]{43}$/);
+    const mcpEdit = await createSubscriptionApiKey("owner", { name: "MCP", permission: "mcp-edit", expiresInDays: 30 });
+    expect(mcpEdit.key).toMatch(/^sbm_[A-Za-z0-9_-]{43}$/);
     const data = mocks.keys.create.mock.calls[0][0].data;
     expect(data.keyHash).toBe(hash(result.key));
     expect(data.keyHash).not.toBe(result.key);

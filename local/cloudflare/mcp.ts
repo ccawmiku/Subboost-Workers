@@ -1,6 +1,11 @@
 import { readJsonBody } from "@subboost/server-core/http";
+import { createSecretRedactor, UnresolvedSecretPlaceholderError } from "@subboost/server-core/mcp/secret-redaction";
+import { requireEnv } from "../src/lib/env";
 import { authenticateSubscriptionApiKey } from "../src/lib/subscription-api-keys";
+import { formatSubscriptionDetail } from "../src/lib/subscription-service";
 import { runWithAgent } from "./auth";
+import { getCloudflareEnv } from "./env";
+import { prisma } from "./prisma";
 import { guardSubscriptionMutation } from "./request-guards";
 
 type Dict = Record<string, unknown>;
@@ -31,6 +36,7 @@ function tool(name: string, method: string, path: string, description: string, .
 const tools = [
   tool("list_subscriptions","GET",sub,"List subscriptions including current links and tokens."),
   tool("create_subscription","POST",sub,"Create a subscription and return its new YAML link. body: name, urls (string array) and/or nodes (parsed node objects), optional config, autoUpdateInterval in seconds. Import URLs first for populated nodes.","body"),
+  tool("duplicate_subscription","POST",sub+"/:id/duplicate","Duplicate an existing subscription into a new subscription with a new link. body: {} or { name }.","id","body"),
   tool("get_subscription","GET",sub+"/:id","Export full subscription JSON including nodes, config, URLs, secrets and version.","id"),
   tool("update_subscription","PUT",sub+"/:id","Update fields. Preserve untouched config keys when replacing config. Read again on conflict.","id","version","body"),
   tool("delete_subscription","DELETE",sub+"/:id","Permanently delete subscription and invalidate its link.","id"),
@@ -95,6 +101,22 @@ function buildRequest(origin: string, item: typeof tools[number], args: Dict) {
   return new Request(url,{ method:item.method, headers, body:JSON.stringify(args.body) });
 }
 
+const REDACTED_EDIT_BLOCKED_TOOLS = new Set([
+  "reset_subscription_link",
+  "issue_source_token",
+  "issue_feed_token",
+]);
+
+function filterToolsByPermission(permission: string) {
+  if (permission === "mcp") return tools;
+  if (permission === "mcp-edit") return tools.filter((t) => !REDACTED_EDIT_BLOCKED_TOOLS.has(t.schema.name));
+  return tools.filter((t) => t.method === "GET");
+}
+
+function getRedactionSecretKey(): string {
+  return getCloudflareEnv().ENCRYPTION_KEY?.trim() || requireEnv("ENCRYPTION_KEY");
+}
+
 export async function serveMcp(request: Request, dispatch: (req: Request) => Promise<Response>) {
   const origin = new URL(request.url).origin;
   const headers = { "Cache-Control":"no-store" };
@@ -105,7 +127,7 @@ export async function serveMcp(request: Request, dispatch: (req: Request) => Pro
   function unauthorized() {
     return new Response(null,{status:401,headers:{...headers,"WWW-Authenticate":'Bearer realm="SubBoost"'}});
   }
-  if (!identity || !["mcp","mcp-read"].includes(identity.permission)) return unauthorized();
+  if (!identity || !["mcp","mcp-edit","mcp-read"].includes(identity.permission)) return unauthorized();
   if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) return new Response(null,{status:415});
   const version = request.headers.get("mcp-protocol-version");
   if (version && !versions.includes(version)) return new Response(null,{status:400});
@@ -123,18 +145,36 @@ export async function serveMcp(request: Request, dispatch: (req: Request) => Pro
     capabilities:{tools:{}},serverInfo:{name:"subboost",version:"1.0.0"},
   }});
   if (rpc.method === "ping") return reply({result:{}});
-  const available = identity.permission === "mcp" ? tools : tools.filter(t=>t.method==="GET");
+  const available = filterToolsByPermission(identity.permission);
   if (rpc.method === "tools/list") return reply({result:{tools:available.map(t=>t.schema)}});
   if (rpc.method !== "tools/call") return error(-32601,"Method not found");
   const item = available.find(t=>t.schema.name===params.name);
   if (!item) return error(-32602,"Unknown or unauthorized tool");
-  const args = params.arguments ?? {};
-  const req = object(args) && buildRequest(origin,item,args);
+  const rawArgs = params.arguments ?? {};
+  const redactedMode = identity.permission !== "mcp";
+  const redactor = redactedMode
+    ? createSecretRedactor({ secretKey: getRedactionSecretKey(), scope: identity.admin.id })
+    : null;
+  let effectiveArgs: unknown = rawArgs;
+  if (redactor && item.method !== "GET" && object(rawArgs) && "body" in rawArgs && rawArgs.body !== undefined) {
+    try {
+      const rows = await prisma.subscription.findMany({ where: { ownerId: identity.admin.id } });
+      const vault = redactor.collectVault(rows.map((row) => formatSubscriptionDetail(row)));
+      effectiveArgs = { ...rawArgs, body: redactor.unredactValue(rawArgs.body, vault) };
+    } catch (reason) {
+      if (reason instanceof UnresolvedSecretPlaceholderError) {
+        return error(-32602, reason.message);
+      }
+      return error(-32603, "SubBoost operation failed");
+    }
+  }
+  const req = object(effectiveArgs) && buildRequest(origin,item,effectiveArgs);
   if (!req) return error(-32602,"Invalid tool arguments");
   try {
     const res = await guardSubscriptionMutation(req) ?? await runWithAgent(identity.admin,()=>dispatch(req));
     const version = res.headers.get("etag")?.replace(/^W\//,"").replaceAll('"',"");
-    const data = res.status === 204 ? null : res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+    const rawData = res.status === 204 ? null : res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+    const data = redactor ? redactor.redactMcpToolResponse(item.schema.name, rawData) : rawData;
     const text = JSON.stringify({status:res.status,version,data});
     return reply({result:{isError:!res.ok,content:[{type:"text",text}]}});
   } catch {

@@ -28,7 +28,15 @@ function render(Component: typeof AccountQuota) {
   h.i = 0;
   return renderToStaticMarkup(createElement(Component));
 }
-afterEach(() => { h.state = []; vi.unstubAllGlobals(); });
+function createStorage(initial: Record<string, string> = {}) {
+  const store = new Map(Object.entries(initial));
+  return {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value); },
+    dump: () => store,
+  };
+}
+afterEach(() => { h.state = []; vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it("loads account identity, quota and retry information and handles failed responses", async () => {
   const fetcher = vi.fn();
@@ -57,14 +65,15 @@ it("loads account identity, quota and retry information and handles failed respo
 });
 
 it("loads an account snapshot on mount, displays unavailable values and keeps stale data on errors",async () => {
+  const storage = createStorage();
+  vi.stubGlobal("localStorage", storage);
   const metrics = [null,0,99,240].map((value,i)=>({id:i,product:"Workers",name:"requests",unit:"count",value,limit:100,period:"day"}));
-  const data = { fetchedAt:1,message:"partial",metrics:[...metrics,
+  const data = { status:"partial", day:"2026-12-13", fetchedAt:Date.now(), message:"partial", metrics:[...metrics,
     {id:4,product:"Workers",value:1200,limit:null,unit:"ms",note:"cpu"},
     {id:5,product:"D1",value:1000,limit:5e9,unit:"bytes",period:"storage"}] };
   let resolveFirst!: (value: Response) => void;
   const fetcher = vi.fn()
     .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveFirst = resolve; }))
-    .mockResolvedValueOnce(Response.json(data))
     .mockResolvedValueOnce(Response.json(data))
     .mockResolvedValueOnce(new Response(null,{status:503}))
     .mockResolvedValue(Response.json(data));
@@ -78,6 +87,7 @@ it("loads an account snapshot on mount, displays unavailable values and keeps st
   resolveFirst(Response.json(data));
   await vi.waitFor(()=>expect(h.state[0]).toEqual(data));
   await vi.waitFor(()=>expect(h.state[1]).toBe(false));
+  expect(storage.dump().get("subboost:account-quota-cache:v1")).toBe(JSON.stringify(data));
   const html = render(AccountQuota);
   expect(html).toContain("240.0%");
   expect(html).toContain("暂无数据");
@@ -92,4 +102,41 @@ it("loads an account snapshot on mount, displays unavailable values and keeps st
   expect(quotaNumber(5e6,"bytes")).toBe("5.0 MB");
   expect(quotaNumber(5e6,"count")).toBe("5.0m");
   expect(quotaNumber(1.1,"gbs")).toContain("1.1");
+});
+
+it("reuses cached account quota within 30 minutes and refreshes when expired or forced", async () => {
+  vi.useFakeTimers();
+  const baseTime = new Date("2026-12-13T10:00:00Z").getTime();
+  vi.setSystemTime(baseTime);
+  const cached = {
+    status: "ok", day: "2026-12-13", fetchedAt: baseTime - 29 * 60_000,
+    metrics: [{ id: "w", product: "Workers", name: "requests", unit: "count", value: 12, limit: 100, period: "day" }],
+  };
+  const storage = createStorage({ "subboost:account-quota-cache:v1": JSON.stringify(cached) });
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ ...cached, fetchedAt: baseTime + 2 * 60_000 }));
+  vi.stubGlobal("localStorage", storage);
+  vi.stubGlobal("fetch", fetcher);
+
+  render(AccountQuota);
+  expect(h.state[0]).toEqual(cached);
+  expect(fetcher).not.toHaveBeenCalled();
+
+  h.refresh!();
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/usage/account?refresh=1", { cache: "no-store" }));
+
+  vi.setSystemTime(baseTime + 2 * 60_000);
+  storage.setItem("subboost:account-quota-cache:v1", JSON.stringify({ ...cached, fetchedAt: baseTime - 29 * 60_000 }));
+  fetcher.mockClear();
+  render(AccountQuota);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/usage/account", { cache: "no-store" }));
+
+  storage.setItem("subboost:account-quota-cache:v1", "{bad-json");
+  fetcher.mockClear();
+  render(AccountQuota);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/usage/account", { cache: "no-store" }));
+
+  storage.setItem("subboost:account-quota-cache:v1", JSON.stringify({ nope: true }));
+  fetcher.mockClear();
+  render(AccountQuota);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/usage/account", { cache: "no-store" }));
 });
