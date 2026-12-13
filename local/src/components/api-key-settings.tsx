@@ -93,7 +93,7 @@ export function ApiKeySettings({ active }: { active: boolean }) {
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p className="text-fg-60">完整权限允许读取密钥和订阅链接、新建、修改、重置及删除订阅。仅向可信 Agent 授权。</p>
-        <p className="break-all rounded-lg bg-ink/5 p-3 font-mono text-xs">{active && typeof window !== "undefined" ? window.location.origin : ""}/mcp</p>
+        <p className="break-all rounded-lg bg-ink/5 p-3 font-mono text-xs">{active && typeof window !== "undefined" ? window.location.origin : ""}/api/subscriptions/mcp</p>
         <p className="text-xs text-fg-60">选择 Streamable HTTP，使用 Bearer 令牌。每个客户端建议单独创建。</p>
         <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="用途，例如：我的 AI 助手" aria-label="MCP 令牌 名称" />
         <div className="flex flex-wrap items-center gap-3">

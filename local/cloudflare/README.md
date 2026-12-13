@@ -8,7 +8,7 @@
 
 ## 请求流
 
-- **入口与鉴权**。`fast-yaml.ts` 匿名交付 `/api/subscriptions/:token/config.yaml` 与 `/sub/:token/config.yaml` 的 `GET` 和 `HEAD` 请求。Worker 为管理路径验证 Access RS256 JWT，并对浏览器写操作执行同源检查。自动化请求使用 /mcp 专用 Bearer 令牌。已退役的密码、TOTP 和 HTTP Cron 路径返回 `410 GONE`。
+- **入口与鉴权**。`fast-yaml.ts` 匿名交付 `/api/subscriptions/:token/config.yaml` 与 `/sub/:token/config.yaml` 的 `GET` 和 `HEAD` 请求。Worker 为管理路径验证 Access RS256 JWT，并对浏览器写操作执行同源检查。自动化请求使用 /api/subscriptions/mcp 专用 Bearer 令牌。已退役的密码、TOTP 和 HTTP Cron 路径返回 `410 GONE`。
 - **日志**。Worker 保留结构化应用日志，并关闭会采集完整请求 URL 的 Workers 调用日志和自动追踪。YAML 交付路径不记录请求级应用日志。
 - **D1 存储与适配**：`prisma.ts` 提供受控的 D1 SQL 适配，支持 `in`/`notIn`/`not`/`gt`/`gte`/`lt`/`lte`、多列排序与原生原子批处理（`subscription-atomic.ts`）。`local/cloudflare/migrations/` 为权威 D1 表结构源。
 - **Queue 后台任务**：处理来源预览（导入输入与结果在 D1 中加密）、订阅刷新、YAML 生成（支持创建/更新时直写预构建缓存）和规则索引分批拉取合成（避免触及免费 Worker 子请求上限）。

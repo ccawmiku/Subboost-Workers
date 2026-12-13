@@ -70,8 +70,8 @@ const worker = {
     const yamlPath = /^\/(?:api\/subscriptions|sub)\/([^/]+)\/config\.yaml$/.exec(pathname);
     try {
       // Access path policies can also cover descendants. Never route them to the app.
-      if (pathname.startsWith("/mcp/")) return new Response(null, { status: 404 });
-      if (pathname === "/mcp") {
+      if (pathname.startsWith("/api/subscriptions/mcp/")) return new Response(null, { status: 404 });
+      if (pathname === "/api/subscriptions/mcp") {
         return await serveMcp(request, async (inner) => {
           const path = new URL(inner.url).pathname;
           if (path === INFORMATION_ADMIN || path.startsWith(INFORMATION_ADMIN + "/")) {

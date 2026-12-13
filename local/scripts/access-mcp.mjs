@@ -20,18 +20,18 @@ async function access(path, method, body) {
   return data.result;
 }
 async function check(host) {
-  const probe = (path, method = "GET") => fetch("https://" + host + path, { method, redirect:"manual", signal:AbortSignal.timeout(8000) });
+  const probe = (path, method = "GET") => fetch("https://" + host + path, { method, redirect:"manual", signal:AbortSignal.timeout(15000) });
   const [mcp, dashboard, keys, usage] = await Promise.all([
-    probe("/mcp","POST"),probe("/dashboard/settings"),probe("/api/settings/api-keys"),probe("/api/usage/account"),
+    probe("/api/subscriptions/mcp","POST"),probe("/dashboard/settings"),probe("/api/settings/api-keys"),probe("/api/usage/account"),
   ]);
-  const login = res => [302,303,307].includes(res.status) && new URL(res.headers.get("location"),res.url).hostname.endsWith(".cloudflareaccess.com");
+  const login = res => [302,303,307].includes(res.status) && new URL(res.headers.get("location"),"https://" + host).hostname.endsWith(".cloudflareaccess.com");
   if (![dashboard, keys, usage].every(login)) throw Error("Expected Access login on admin routes");
   if (login(mcp)) return false;
   if (mcp.status !== 401 || !mcp.headers.get("www-authenticate")?.includes("SubBoost")) throw Error("Expected MCP Bearer challenge");
   return true;
 }
 for (const host of new Set(hosts)) {
-  const domain = host + "/mcp";
+  const domain = host + "/api/subscriptions/mcp";
   if (await check(host)) { console.log(domain, "MCP challenge verified"); continue; }
   console.log(domain, "Access bypass required");
   if (!flag) continue;

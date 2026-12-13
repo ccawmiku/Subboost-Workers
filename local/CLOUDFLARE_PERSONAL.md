@@ -31,7 +31,7 @@ node scripts/smoke-cloudflare.mjs production https://YOUR-PRODUCTION-SITE
 
 ## Access 鉴权与备份
 
-管理面板通过 Cloudflare Access 登录。Worker 使用 RS256 JWKS 校验 JWT，优先读取 `Cf-Access-Jwt-Assertion` 请求头，也接受 `CF_Authorization` Cookie。浏览器写操作始终校验同源。Agent 通过 /mcp 管理订阅，独立令牌只在 Access 后台签发。旧版 `/api/auth/login`、`/api/auth/password`、`/api/auth/totp`、`/api/setup/admin` 与 HTTP Cron 入口返回 `410 GONE`。
+管理面板通过 Cloudflare Access 登录。Worker 使用 RS256 JWKS 校验 JWT，优先读取 `Cf-Access-Jwt-Assertion` 请求头，也接受 `CF_Authorization` Cookie。浏览器写操作始终校验同源。Agent 通过 /api/subscriptions/mcp 管理订阅，独立令牌只在 Access 后台签发。旧版 `/api/auth/login`、`/api/auth/password`、`/api/auth/totp`、`/api/setup/admin` 与 HTTP Cron 入口返回 `410 GONE`。
 
 加密备份位于 `local/backups/`，密钥位于当前用户目录的 `.subboost-cf-personal/backup.key`。两者都不进入 Git。离线验证指定备份：
 
@@ -48,6 +48,10 @@ node scripts/cloudflare-backup.mjs decrypt backups/<backup-file>.sbak "$env:TEMP
 在 Cloudflare 新建一个 D1 数据库，用 `wrangler d1 execute <新数据库名> --remote --file "$env:TEMP\subboost-recovery.sql"` 导入，更新 `wrangler.production.jsonc` 的数据库 ID，并重新部署。确认新实例后删除临时 SQL。旧库可以保留供核对。必须同时保存备份文件、`backup.key` 与 `ENCRYPTION_KEY`，否则无法解密数据库备份与已加密字段。
 
 账户设置中的资源概览显示应用内部的订阅、YAML、导入和规则缓存状态。Cloudflare 请求、Queue 操作及 D1 读写的实际免费额度用量以 Cloudflare 控制台为准。
+
+## 升级说明
+
+账户页保留 Cloudflare Access 注销入口。Worker 停用本地管理员登录与局域网来源开关，历史放行设置不再生效。MCP 在已有订阅路径例外下使用独立令牌，其他后台请求仍需有效 Access 身份。
 
 ## 2026-12-13 容量验证
 

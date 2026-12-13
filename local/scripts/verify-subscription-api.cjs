@@ -162,7 +162,7 @@ process.chdir(path.resolve(__dirname, "../.."));
     const auth = { Authorization: `Bearer ${keyResult.body.key}` };
 
     async function rpc(method, params, headers = auth) {
-      return call("/mcp", "POST", { jsonrpc: "2.0", id: 1, method, params }, headers);
+      return call("/api/subscriptions/mcp", "POST", { jsonrpc: "2.0", id: 1, method, params }, headers);
     }
     async function tool(name, args = {}, headers = auth) {
       const response = await rpc("tools/call", { name, arguments: args }, headers);
@@ -173,9 +173,9 @@ process.chdir(path.resolve(__dirname, "../.."));
     assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18" })).body.result.protocolVersion, "2025-06-18");
     assert.equal((await rpc("tools/list", {}, { ...auth, Origin: "https://evil.example" })).status,403);
     assert.equal((await rpc("tools/list", {}, userHeader)).status,401);
-    assert.equal((await call("/mcp/anything")).status,404);
-    assert.equal((await call("/mcp","GET")).status,405);
-    assert.equal((await call("/mcp","POST",{jsonrpc:"2.0",method:"notifications/initialized"},auth)).status,202);
+    assert.equal((await call("/api/subscriptions/mcp/anything")).status,404);
+    assert.equal((await call("/api/subscriptions/mcp","GET")).status,405);
+    assert.equal((await call("/api/subscriptions/mcp","POST",{jsonrpc:"2.0",method:"notifications/initialized"},auth)).status,202);
     assert.equal((await rpc("tools/list", {}, { "MCP-Protocol-Version": "invalid", ...auth })).status,400);
     assert.equal((await tool("create_api_key")).body.error.code,-32602);
     assert.equal((await call("/api/usage/account", "GET", undefined, auth)).status,401);

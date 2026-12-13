@@ -2,7 +2,7 @@
 
 ## 接入与权限
 
-在 Access 后台的“账户设置 → MCP 访问”给每个客户端签发单独令牌。完整令牌只显示一次，数据库只保存摘要。使用 Streamable HTTP，地址为管理域名下的 `/mcp`，令牌通过 `Authorization: Bearer <MCP_TOKEN>` 传入。旧版 API Key 已停用，不能升级为 MCP 令牌。旧密钥可从同一页面撤销。
+在 Access 后台的“账户设置 → MCP 访问”给每个客户端签发单独令牌。完整令牌只显示一次，数据库只保存摘要。使用 Streamable HTTP，地址为管理域名下的 `/api/subscriptions/mcp`，令牌通过 `Authorization: Bearer <MCP_TOKEN>` 传入。旧版 API Key 已停用，不能升级为 MCP 令牌。旧密钥可从同一页面撤销。
 
 完整权限可以新建链接、导出完整订阅数据、编辑规则、刷新、重置链接、删除、管理模板和信息节点。只读权限也能看到订阅链接、节点和来源等敏感数据。两种令牌都不能管理 MCP 凭据、Access、Tunnel 凭据或读取全账号统计。
 
@@ -10,15 +10,15 @@ Codex 配置示例，令牌通过独立环境变量提供。
 
 ```toml
 [mcp_servers.subboost]
-url = "https://your-host.example/mcp"
+url = "https://your-host.example/api/subscriptions/mcp"
 bearer_token_env_var = "SUBBOOST_MCP_TOKEN"
 ```
 
 ## Access 发布顺序
 
-1. 部署 Worker 后，在 Access 应用 Destinations → Public path overrides 中逐域名添加 `/mcp`，保留已有公开订阅下载与信息上报路径。移除旧管理 API 的宽泛例外时保留 `/api/subscriptions/*/config.yaml`。
+1. 部署 Worker 后，在 Access 应用 Destinations → Public path overrides 中逐域名添加 `/api/subscriptions/mcp`，保留已有公开订阅下载与信息上报路径。移除旧管理 API 的宽泛例外时保留 `/api/subscriptions/*/config.yaml`。
 2. 也可从 local 目录运行 `node scripts/access-mcp.mjs wrangler.production.jsonc` 检查自定义域名。带 `--apply` 时按域名单独创建 Bypass 应用，需提供 `CLOUDFLARE_ACCOUNT_ID` 和仅限目标账户 Access Apps and Policies Write 的 `CF_ACCESS_CONFIG_TOKEN`。两种方式任选其一。脚本仅回滚本次创建且未通过验证的应用。
-3. 匿名 POST `/mcp` 应返回 401 Bearer 质询。管理页、令牌管理和账号用量仍应跳转 Access。拒绝跨站 Origin，GET 返回 405，不维护长连接。用 `SUBBOOST_MCP_TOKEN` 执行冒烟脚本。回滚 Worker 前先恢复 /mcp 的 Access 保护。
+3. 匿名 POST `/api/subscriptions/mcp` 应返回 401 Bearer 质询。管理页、令牌管理和账号用量仍应跳转 Access。拒绝跨站 Origin，GET 返回 405，不维护长连接。用 `SUBBOOST_MCP_TOKEN` 执行冒烟脚本。回滚 Worker 前先恢复 /api/subscriptions/mcp 的 Access 保护。
 
 ## 工具
 
