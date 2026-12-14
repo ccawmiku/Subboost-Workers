@@ -261,5 +261,19 @@ rules:
     });
     expect(dupManual).toContain("Manual-A");
     expect(dupManual).toContain("123");
+
+    const collisionSequence = renderRawYamlSubscription({
+      rawYaml: "mixed-port: 7897\nglobal-client-fingerprint: safari\nrules:\n  - \"MATCH,DIRECT\"\n",
+      nodes: [
+        { name: "Edge", type: "vless", server: "1.example.com", port: 443, uuid: "11111111-1111-1111-1111-111111111111", tls: true } as ParsedNode,
+        { name: "Edge (2)", type: "anytls", server: "2.example.com", port: 443, password: "p2" } as ParsedNode,
+        { name: "Edge", type: "vmess", server: "3.example.com", port: 443, uuid: "11111111-1111-1111-1111-111111111113", alterId: 0, cipher: "auto", tls: false } as ParsedNode,
+        { name: "Edge", type: "trojan", server: "4.example.com", port: 443, password: "p4", "client-fingerprint": "firefox" } as ParsedNode,
+        null as unknown as ParsedNode,
+      ],
+    });
+    expect(collisionSequence).toContain("Edge (3)");
+    expect(collisionSequence).toContain("Edge (4)");
+    expect(collisionSequence).toContain("client-fingerprint: firefox");
   });
 });

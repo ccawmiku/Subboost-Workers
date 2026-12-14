@@ -754,6 +754,21 @@ rules:
     const delivered = await generateSubscriptionYaml("token-1");
     expect(delivered?.yaml).toContain("Direct-Manual");
     expect(mocks.generateClashYaml).not.toHaveBeenCalled();
+
+    const updatedYaml = await updateSubscription("owner-1", "sub-1", {
+      urls: [],
+      nodes: [],
+      config: { subscriptionMode: "yaml", rawYaml },
+    });
+    expect(updatedYaml).toBeTruthy();
+
+    mocks.prisma.subscription.findUnique.mockResolvedValueOnce(
+      row({
+        encryptedNodes: JSON.stringify([]),
+        encryptedConfig: JSON.stringify({ subscriptionMode: "yaml", rawYaml: "   " }),
+      })
+    );
+    await expect(generateSubscriptionYaml("empty-yaml")).resolves.toBeNull();
   });
 
 });

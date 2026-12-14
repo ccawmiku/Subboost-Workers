@@ -240,6 +240,24 @@ describe("useHomeActions", () => {
     expect(mocks.bag.interactions.configGenerated).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "quick", result: "validationError" })
     );
+
+    await handleGenerate("yaml");
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: "YAML 配置有错误",
+      description: "dns yaml invalid",
+      variant: "destructive",
+    });
+
+    await useRenderedHook({
+      nodes: [],
+      storeSources: [],
+      generateConfig: vi.fn(() => ""),
+    }).handleGenerate("yaml");
+    expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "YAML 配置有错误",
+      description: "dns yaml invalid",
+      variant: "destructive",
+    });
   });
 
   it("imports pending sources, tracks source results, and reports imported node count", async () => {

@@ -270,5 +270,14 @@ describe("computeGeneratedYamlResult", () => {
     );
     expect(invalid.yaml).toBe("");
     expect(invalid.error).toContain("proxies 必须是数组");
+
+    expect(
+      computeGeneratedYamlResult(
+        createState({
+          subscriptionMode: "yaml",
+          rawYaml: "   ",
+        })
+      )
+    ).toEqual({ yaml: "", error: null });
   });
 });

@@ -350,5 +350,12 @@ rules:
       maxNodesPerSubscription: 10,
     });
     expect(yamlOnly.ok).toBe(true);
+
+    const blankRawYaml = prepareRefreshCacheResult({
+      config: { subscriptionMode: "yaml", rawYaml: "   " },
+      snapshot: snapshot({ nodes: [] }),
+      maxNodesPerSubscription: 10,
+    });
+    expect(blankRawYaml).toMatchObject({ ok: false, reason: "empty_result" });
   });
 });
