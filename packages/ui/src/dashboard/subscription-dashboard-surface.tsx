@@ -542,7 +542,7 @@ function SubscriptionRow({
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="min-w-0 flex-1 truncate font-medium">{sub.name}</h3>
+            <h3 className="min-w-0 truncate font-medium">{sub.name}</h3>
             {isYamlManaged && (
               <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500">
                 YAML 托管
