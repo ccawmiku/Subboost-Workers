@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   buttons: [] as any[],
   tabs: [] as any[],
   links: [] as any[],
+  textareas: [] as any[],
+  inputSection: undefined as any,
   quickMode: undefined as any,
   subscriptionDialog: undefined as any,
   yamlHighlight: undefined as any,
@@ -88,7 +90,10 @@ vi.mock("@subboost/ui/components/ui/tabs", () => ({
 }));
 
 vi.mock("@subboost/ui/components/ui/textarea", () => ({
-  Textarea: (props: any) => React.createElement("textarea", props),
+  Textarea: (props: any) => {
+    mocks.textareas.push(props);
+    return React.createElement("textarea", props);
+  },
 }));
 
 vi.mock("@subboost/ui/product/converter/quick-mode", () => ({
@@ -103,7 +108,10 @@ vi.mock("@subboost/ui/product/converter/advanced-mode", () => ({
 }));
 
 vi.mock("@subboost/ui/product/converter/advanced-mode/sections/input-section", () => ({
-  InputSection: () => React.createElement("div", null, "input-section"),
+  InputSection: (props: any) => {
+    mocks.inputSection = props;
+    return React.createElement("div", null, "input-section");
+  },
 }));
 
 vi.mock("@subboost/ui/product/home/unsaved-prompt", () => ({
@@ -188,6 +196,8 @@ describe("HomeLayout", () => {
     mocks.buttons = [];
     mocks.tabs = [];
     mocks.links = [];
+    mocks.textareas = [];
+    mocks.inputSection = undefined;
     mocks.quickMode = undefined;
     mocks.subscriptionDialog = undefined;
     mocks.yamlHighlight = undefined;
@@ -278,6 +288,10 @@ describe("HomeLayout", () => {
     expect(mocks.tabs[0]).toMatchObject({ value: "advanced" });
     mocks.tabs[0].onValueChange("quick");
     expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "quick" });
+    mocks.tabs[0].onValueChange("yaml");
+    expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "yaml" });
+    mocks.tabs[1].onValueChange("yaml");
+    mocks.tabs[1].onValueChange("invalid");
     expect(mocks.yamlHighlight).toMatchObject({ content: "mixed-port: 7890" });
 
     mocks.buttons[0].onClick();
@@ -346,5 +360,23 @@ describe("HomeLayout", () => {
     expect(mocks.tabs[0]).toMatchObject({ value: "yaml" });
     mocks.tabs[0].onValueChange("quick");
     expect(onSubscriptionModeChange).toHaveBeenCalledWith("standard");
+    mocks.tabs[0].onValueChange("yaml");
+    expect(onSubscriptionModeChange).toHaveBeenCalledWith("yaml");
+    mocks.tabs[1].onValueChange("edit");
+    mocks.inputSection.onToggle();
+    mocks.textareas[0].onChange({ target: { value: "mixed-port: 7899" } });
+    expect(onRawYamlChange).toHaveBeenCalledWith("mixed-port: 7899");
+
+    const errorHtml = renderToStaticMarkup(
+      React.createElement(HomeLayout, {
+        ...baseProps,
+        subscriptionMode: "yaml",
+        rawYaml: "proxies: bad",
+        generatedYaml: "",
+        generatedYamlError: "YAML 中的 proxies 必须是数组",
+      })
+    );
+    expect(errorHtml).toContain("YAML 配置有错误");
+    expect(errorHtml).toContain("YAML 中的 proxies 必须是数组");
   });
 });

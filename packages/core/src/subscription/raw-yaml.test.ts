@@ -151,4 +151,76 @@ rules:
     expect(() => renderRawYamlSubscription({ rawYaml: "proxy-providers: []", nodes: [] })).toThrow("proxy-providers 必须是对象");
     expect(() => renderRawYamlSubscription({ rawYaml: "dns: [unclosed", nodes: [] })).toThrow("YAML 配置解析失败");
   });
+
+  it("handles document markers, global fingerprints, empty sections, and comment preservation edge cases", () => {
+    const untouched = "# static template\nmixed-port: 7897\n";
+    expect(renderRawYamlSubscription({ rawYaml: untouched, nodes: [] })).toBe(untouched);
+
+    const withDocHeader = "---\nmixed-port: 7897\nglobal-client-fingerprint: chrome\nrules:\n  - \"MATCH,DIRECT\"\n";
+    const injectedDoc = renderRawYamlSubscription({
+      rawYaml: withDocHeader,
+      nodes: [
+        { name: " ", type: "vless", server: "a.example.com", port: 443, uuid: "u1", tls: true } as ParsedNode,
+        { name: "未命名节点", type: "trojan", server: "b.example.com", port: 443, password: "p1" } as ParsedNode,
+        { name: "未命名节点", type: "trojan", server: "c.example.com", port: 443, password: "p2" } as ParsedNode,
+      ],
+    });
+    expect(injectedDoc).toContain("---");
+    expect(injectedDoc).toContain("client-fingerprint: chrome");
+    expect(injectedDoc).toContain("未命名节点 (2)");
+    expect(injectedDoc).toContain("未命名节点 (3)");
+
+    const flowRootMerged = renderRawYamlSubscription({
+      rawYaml: "{mixed-port: 7897, rules: [\"MATCH,DIRECT\"]}",
+      nodes: [vlessNode],
+    });
+    expect(flowRootMerged).toContain("proxies:");
+    expect(flowRootMerged).toContain("Tokyo-A");
+
+    const allMergedSections = renderRawYamlSubscription({
+      rawYaml: `mixed-port: 7897
+listeners:
+  - {name: in-1, type: mixed, port: 7898}
+proxies: []
+proxy-providers: {}
+proxy-groups: []
+rule-providers: {}
+rules: []
+`,
+      nodes: [],
+    });
+    expect(allMergedSections).toContain("listeners:");
+    expect(allMergedSections).toContain("proxies: []");
+    expect(allMergedSections).toContain("proxy-groups: []");
+    expect(allMergedSections).toContain("rule-providers: {}");
+    expect(allMergedSections).toContain("rules: []");
+
+    const withCustomProviderAndRuleObject = renderRawYamlSubscription({
+      rawYaml: `mixed-port: 7897
+proxies:
+  - "invalid-scalar-ignored"
+  - {name: "", type: ss, server: 1.1.1.1, port: 80}
+proxy-groups:
+  - "scalar-group-fallback"
+  - {name: "G1", type: select, proxies: [DIRECT]}
+rule-providers:
+  cn: {type: http, url: https://example.com/cn.yaml, path: ./cn.yaml}
+rules:
+  - "RULE-SET,cn,DIRECT"
+  - {match: "fallback"}
+`,
+      nodes: [vlessNode],
+    });
+    expect(withCustomProviderAndRuleObject).toContain("rule-providers:");
+    expect(withCustomProviderAndRuleObject).toContain("RULE-SET,cn,DIRECT");
+
+    expect(stripProxiesFromYaml("   ")).toBe("");
+    expect(stripProxiesFromYaml("- a")).toBe("- a");
+    expect(stripProxiesFromYaml("dns: [broken")).toBe("dns: [broken");
+    expect(stripProxiesFromYaml("mixed-port: 7897\n")).toBe("mixed-port: 7897\n");
+    expect(hasRawYamlUsableProxiesOrProviders("")).toBe(false);
+    expect(hasRawYamlUsableProxiesOrProviders("- a")).toBe(false);
+    expect(hasRawYamlUsableProxiesOrProviders("dns: [broken")).toBe(false);
+    expect(hasRawYamlUsableProxiesOrProviders("proxy-providers:\n  p1: {type: http}\n")).toBe(true);
+  });
 });
