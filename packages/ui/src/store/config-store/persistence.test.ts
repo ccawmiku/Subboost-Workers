@@ -53,7 +53,7 @@ describe("config store persistence", () => {
     expect(storage.getItem("draft")).toBeNull();
   });
 
-  it("round-trips the normalized node-name filter without persisting node snapshots", () => {
+  it("round-trips the normalized node-name filter without persisting node snapshots or YAML-managed mode", () => {
     const state = {
       ...structuredClone(initialState),
       subscriptionMode: "yaml" as const,
@@ -68,22 +68,27 @@ describe("config store persistence", () => {
     const persisted = partializeConfigState(state);
 
     expect(persisted).toMatchObject({
-      subscriptionMode: "yaml",
-      rawYaml: "mixed-port: 7897\n",
       nodeNameFilter: {
         enabled: true,
         excludeRegexes: ["expire", "test"],
       },
     });
     expect(persisted).not.toHaveProperty("nodes");
-    expect(normalizePersistedConfigState(persisted)).toMatchObject({
+    expect(persisted).not.toHaveProperty("subscriptionMode");
+    expect(persisted).not.toHaveProperty("rawYaml");
+    const restored = normalizePersistedConfigState({
+      ...persisted,
       subscriptionMode: "yaml",
       rawYaml: "mixed-port: 7897\n",
+    });
+    expect(restored).toMatchObject({
       nodeNameFilter: {
         enabled: true,
         excludeRegexes: ["expire", "test"],
       },
     });
+    expect(restored).not.toHaveProperty("subscriptionMode");
+    expect(restored).not.toHaveProperty("rawYaml");
   });
 
   it("defaults missing or malformed node-name filter data", () => {

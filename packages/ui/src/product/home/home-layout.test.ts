@@ -226,6 +226,7 @@ describe("HomeLayout", () => {
     expect(html).toContain("quick-mode");
     expect(html).toContain("advanced-mode");
     expect(html).toContain("visual-graph");
+    expect(html).not.toContain("YAML 托管");
     expect(html).toContain("# 请先添加订阅或节点");
     expect(html).toContain("AI 助手施工中");
     expect(html).toContain("notice-slot");
@@ -288,8 +289,8 @@ describe("HomeLayout", () => {
     expect(mocks.tabs[0]).toMatchObject({ value: "advanced" });
     mocks.tabs[0].onValueChange("quick");
     expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "quick" });
-    mocks.tabs[0].onValueChange("yaml");
-    expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "yaml" });
+    mocks.tabs[0].onValueChange("advanced");
+    expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "advanced" });
     mocks.tabs[1].onValueChange("yaml");
     mocks.tabs[1].onValueChange("invalid");
     expect(mocks.yamlHighlight).toMatchObject({ content: "mixed-port: 7890" });
@@ -337,35 +338,61 @@ describe("HomeLayout", () => {
     expect(mocks.yamlHighlight).toBeUndefined();
   });
 
-  it("renders YAML-managed mode with InputSection, YamlHighlight, and YAML editor without VisualGraph", () => {
-    const onSubscriptionModeChange = vi.fn();
+  it("renders YAML-managed mode as an independent editor without standard mode tabs or VisualGraph", () => {
+    const handleGenerate = vi.fn();
+    const handleDownload = vi.fn();
     const onRawYamlChange = vi.fn();
+    const subscription = createSubscription({ isEditingExistingSubscription: true });
     const html = renderToStaticMarkup(
       React.createElement(HomeLayout, {
         ...baseProps,
+        user: baseUser,
+        authChecked: true,
+        editSubscriptionId: "sub-yaml",
+        isLoadingEditingSubscription: true,
+        editingSubscription: {
+          id: "sub-yaml",
+          token: "token-yaml",
+          name: "YAML Sub",
+          autoUpdateInterval: 43200,
+          smartNodeMatchingEnabled: true,
+        },
         subscriptionMode: "yaml",
         rawYaml: "mixed-port: 7897\nrules:\n  - \"MATCH,DIRECT\"\n",
         generatedYaml: "mixed-port: 7897\nrules:\n  - \"MATCH,DIRECT\"\n",
-        onSubscriptionModeChange,
+        hasValidSources: false,
+        handleGenerate,
+        handleDownload,
+        subscription,
         onRawYamlChange,
       })
     );
 
+    expect(html).toContain("YAML 托管订阅");
     expect(html).toContain("input-section");
     expect(html).toContain("YAML 浏览与编辑");
     expect(html).toContain("YAML 预览");
     expect(html).toContain("编辑 YAML");
+    expect(html).not.toContain("快捷模式");
+    expect(html).not.toContain("高级模式");
+    expect(html).not.toContain("quick-mode");
+    expect(html).not.toContain("advanced-mode");
     expect(html).not.toContain("visual-graph");
+    expect(html).not.toContain("上传模板");
     expect(mocks.yamlHighlight).toMatchObject({ content: "mixed-port: 7897\nrules:\n  - \"MATCH,DIRECT\"\n" });
+    expect(mocks.tabs).toHaveLength(1);
     expect(mocks.tabs[0]).toMatchObject({ value: "yaml" });
-    mocks.tabs[0].onValueChange("quick");
-    expect(onSubscriptionModeChange).toHaveBeenCalledWith("standard");
-    mocks.tabs[0].onValueChange("yaml");
-    expect(onSubscriptionModeChange).toHaveBeenCalledWith("yaml");
-    mocks.tabs[1].onValueChange("edit");
+    mocks.tabs[0].onValueChange("edit");
     mocks.inputSection.onToggle();
     mocks.textareas[0].onChange({ target: { value: "mixed-port: 7899" } });
     expect(onRawYamlChange).toHaveBeenCalledWith("mixed-port: 7899");
+    expect(mocks.buttons[0]).toMatchObject({ disabled: false });
+    mocks.buttons[0].onClick();
+    mocks.buttons[1].onClick();
+    mocks.buttons[2].onClick();
+    expect(handleGenerate).toHaveBeenCalledWith("yaml");
+    expect(handleDownload).toHaveBeenCalledWith("yaml");
+    expect(subscription.handleGenerateSubscription).toHaveBeenCalledWith("yaml");
 
     const errorHtml = renderToStaticMarkup(
       React.createElement(HomeLayout, {
@@ -392,7 +419,31 @@ describe("HomeLayout", () => {
     );
     expect(editingBlankYamlHtml).toContain("YAML 浏览与编辑");
     expect(mocks.buttons.at(-3)).toMatchObject({ disabled: true });
-    mocks.tabs[0].onValueChange("advanced");
-    expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "advanced" });
+
+    const loadingWithSourcesHtml = renderToStaticMarkup(
+      React.createElement(HomeLayout, {
+        ...baseProps,
+        subscriptionMode: "yaml",
+        rawYaml: "",
+        generatedYaml: "",
+        hasValidSources: true,
+        configLoading: false,
+      })
+    );
+    expect(loadingWithSourcesHtml).toContain("YAML 托管订阅");
+    expect(mocks.buttons.at(-3)).toMatchObject({ disabled: false });
+
+    const yamlLoadingHtml = renderToStaticMarkup(
+      React.createElement(HomeLayout, {
+        ...baseProps,
+        subscriptionMode: "yaml",
+        rawYaml: "",
+        generatedYaml: "",
+        hasValidSources: true,
+        configLoading: true,
+      })
+    );
+    expect(yamlLoadingHtml).toContain("处理中...");
+    expect(mocks.buttons.at(-3)).toMatchObject({ disabled: true });
   });
 });

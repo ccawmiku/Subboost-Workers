@@ -84,7 +84,6 @@ function HomeSurfaceInner({ adapter }: Props) {
     appliedTemplateId,
     subscriptionMode,
     rawYaml,
-    setSubscriptionMode,
     setRawYaml,
   } = useConfigStore();
   const { user, fetchUser, clearUser } = useUserStore();
@@ -218,7 +217,6 @@ function HomeSurfaceInner({ adapter }: Props) {
       generatedYamlError={generatedYamlError}
       subscriptionMode={subscriptionMode}
       rawYaml={rawYaml}
-      onSubscriptionModeChange={setSubscriptionMode}
       onRawYamlChange={setRawYaml}
       configLoading={configLoading}
       hasValidSources={hasValidSources}
