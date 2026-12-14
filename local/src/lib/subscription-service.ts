@@ -3,6 +3,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { generateClashYaml } from "@subboost/core/generator";
 import { buildGenerateOptionsFromConfig, getEffectiveTestOptions } from "@subboost/core/subscription/config-utils";
 import { buildProxyProvidersFromConfig } from "@subboost/core/subscription/proxy-providers";
+import {
+  renderRawYamlSubscription,
+  resolveRawYaml,
+  resolveSubscriptionMode,
+  type SubscriptionMode,
+} from "@subboost/core/subscription/raw-yaml";
 import type { SubscriptionResponseInfo } from "@subboost/core/subscription/subscription-response-info";
 import type { ParsedNode } from "@subboost/core/types/node";
 import {
@@ -73,6 +79,7 @@ export type SubscriptionSummary = {
   sourceCount: number;
   yamlUrl: string;
   isPrimary: boolean;
+  subscriptionMode: SubscriptionMode;
   autoUpdateInterval: number | null;
   smartNodeMatchingEnabled: boolean;
   cacheExpiresAt: string | null;
@@ -154,6 +161,13 @@ function generateValidatedSubscriptionYaml(
 ): string | null {
   const { testUrl, testInterval } = getEffectiveTestOptions(config);
   const proxyProviders = buildProxyProvidersFromConfig(config, { testUrl, testInterval });
+  if (resolveSubscriptionMode(config) === "yaml") {
+    return renderRawYamlSubscription({
+      rawYaml: resolveRawYaml(config),
+      nodes,
+      proxyProviders,
+    });
+  }
   const options = buildGenerateOptionsFromConfig(config, { nodes, proxyProviders });
   const hasProxyProviders = Boolean(proxyProviders && Object.keys(proxyProviders).length > 0)
     || Boolean(options.proxyProviders && Object.keys(options.proxyProviders).length > 0);
@@ -245,9 +259,12 @@ export async function createSubscription(ownerId: string, body: unknown): Promis
 
   const urls = normalizeSubscriptionUrlList(body.urls);
   const nodes = validateLocalSubscriptionNodes(body.nodes);
-  if (urls.length === 0 && nodes.length === 0) throw new Error("At least one URL or node is required.");
-
   const config = buildLocalSubscriptionConfig(body);
+  const isYamlModeWithContent = resolveSubscriptionMode(config) === "yaml" && resolveRawYaml(config).trim().length > 0;
+  if (urls.length === 0 && nodes.length === 0 && !isYamlModeWithContent) {
+    throw new Error("At least one URL or node is required.");
+  }
+
   const validatedYaml = generateValidatedSubscriptionYaml(nodes, config);
   const autoUpdateInterval = normalizeLocalAutoUpdateIntervalSeconds(body.autoUpdateInterval);
   const subscriptionInfo = normalizeSubscriptionInfoForPersistence(body.subscriptionInfo) ?? {};
@@ -340,7 +357,8 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
   let validatedYaml: string | null = null;
   if (hasUrls || hasNodes || hasConfig) {
     const nextUrls = hasUrls ? normalizeSubscriptionUrlList(body.urls) : currentSecrets.urls;
-    if (nextUrls.length === 0 && nextNodes.length === 0) {
+    const isYamlModeWithContent = resolveSubscriptionMode(nextConfig) === "yaml" && resolveRawYaml(nextConfig).trim().length > 0;
+    if (nextUrls.length === 0 && nextNodes.length === 0 && !isYamlModeWithContent) {
       throw new Error("At least one URL or node is required.");
     }
     validatedYaml = generateValidatedSubscriptionYaml(nextNodes, nextConfig);
@@ -511,13 +529,21 @@ export async function generateSubscriptionYaml(token: string, recordAccess = tru
   const secrets = readSubscriptionSecrets(row);
   const { testUrl, testInterval } = getEffectiveTestOptions(secrets.config);
   const proxyProviders = buildProxyProvidersFromConfig(secrets.config, { testUrl, testInterval });
-  if (secrets.nodes.length === 0 && !proxyProviders) return null;
-  const yaml = generateClashYaml(
-    buildGenerateOptionsFromConfig(secrets.config, {
-      nodes: secrets.nodes,
-      proxyProviders,
-    })
-  );
+  const isYamlMode = resolveSubscriptionMode(secrets.config) === "yaml";
+  if (!isYamlMode && secrets.nodes.length === 0 && !proxyProviders) return null;
+  if (isYamlMode && !resolveRawYaml(secrets.config).trim()) return null;
+  const yaml = isYamlMode
+    ? renderRawYamlSubscription({
+        rawYaml: resolveRawYaml(secrets.config),
+        nodes: secrets.nodes,
+        proxyProviders,
+      })
+    : generateClashYaml(
+        buildGenerateOptionsFromConfig(secrets.config, {
+          nodes: secrets.nodes,
+          proxyProviders,
+        })
+      );
   if (recordAccess) {
     await prisma.subscription.update({ where: { id: row.id }, data: { lastAccessedAt: new Date() } });
   }

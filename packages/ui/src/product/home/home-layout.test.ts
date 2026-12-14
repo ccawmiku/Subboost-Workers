@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   buttons: [] as any[],
   tabs: [] as any[],
   links: [] as any[],
+  textareas: [] as any[],
+  inputSection: undefined as any,
   quickMode: undefined as any,
   subscriptionDialog: undefined as any,
   yamlHighlight: undefined as any,
@@ -53,8 +55,11 @@ vi.mock("lucide-react", () => ({
   Download: () => React.createElement("span", null, "download-icon"),
   ExternalLink: () => React.createElement("span", null, "external-icon"),
   Eye: () => React.createElement("span", null, "eye-icon"),
+  FileCode: () => React.createElement("span", null, "filecode-icon"),
   Loader2: () => React.createElement("span", null, "loader-icon"),
+  Pencil: () => React.createElement("span", null, "pencil-icon"),
   Settings2: () => React.createElement("span", null, "settings-icon"),
+  Terminal: () => React.createElement("span", null, "terminal-icon"),
   Upload: () => React.createElement("span", null, "upload-icon"),
   Zap: () => React.createElement("span", null, "zap-icon"),
 }));
@@ -84,6 +89,13 @@ vi.mock("@subboost/ui/components/ui/tabs", () => ({
   TabsTrigger: (props: any) => React.createElement("button", props, props.children),
 }));
 
+vi.mock("@subboost/ui/components/ui/textarea", () => ({
+  Textarea: (props: any) => {
+    mocks.textareas.push(props);
+    return React.createElement("textarea", props);
+  },
+}));
+
 vi.mock("@subboost/ui/product/converter/quick-mode", () => ({
   QuickMode: (props: any) => {
     mocks.quickMode = props;
@@ -93,6 +105,13 @@ vi.mock("@subboost/ui/product/converter/quick-mode", () => ({
 
 vi.mock("@subboost/ui/product/converter/advanced-mode", () => ({
   AdvancedMode: () => React.createElement("div", null, "advanced-mode"),
+}));
+
+vi.mock("@subboost/ui/product/converter/advanced-mode/sections/input-section", () => ({
+  InputSection: (props: any) => {
+    mocks.inputSection = props;
+    return React.createElement("div", null, "input-section");
+  },
 }));
 
 vi.mock("@subboost/ui/product/home/unsaved-prompt", () => ({
@@ -177,6 +196,8 @@ describe("HomeLayout", () => {
     mocks.buttons = [];
     mocks.tabs = [];
     mocks.links = [];
+    mocks.textareas = [];
+    mocks.inputSection = undefined;
     mocks.quickMode = undefined;
     mocks.subscriptionDialog = undefined;
     mocks.yamlHighlight = undefined;
@@ -267,6 +288,10 @@ describe("HomeLayout", () => {
     expect(mocks.tabs[0]).toMatchObject({ value: "advanced" });
     mocks.tabs[0].onValueChange("quick");
     expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "quick" });
+    mocks.tabs[0].onValueChange("yaml");
+    expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "yaml" });
+    mocks.tabs[1].onValueChange("yaml");
+    mocks.tabs[1].onValueChange("invalid");
     expect(mocks.yamlHighlight).toMatchObject({ content: "mixed-port: 7890" });
 
     mocks.buttons[0].onClick();
@@ -310,5 +335,64 @@ describe("HomeLayout", () => {
     expect(html).toContain("基础和 DNS 配置有错误");
     expect(html).toContain("dns is invalid");
     expect(mocks.yamlHighlight).toBeUndefined();
+  });
+
+  it("renders YAML-managed mode with InputSection, YamlHighlight, and YAML editor without VisualGraph", () => {
+    const onSubscriptionModeChange = vi.fn();
+    const onRawYamlChange = vi.fn();
+    const html = renderToStaticMarkup(
+      React.createElement(HomeLayout, {
+        ...baseProps,
+        subscriptionMode: "yaml",
+        rawYaml: "mixed-port: 7897\nrules:\n  - \"MATCH,DIRECT\"\n",
+        generatedYaml: "mixed-port: 7897\nrules:\n  - \"MATCH,DIRECT\"\n",
+        onSubscriptionModeChange,
+        onRawYamlChange,
+      })
+    );
+
+    expect(html).toContain("input-section");
+    expect(html).toContain("YAML 浏览与编辑");
+    expect(html).toContain("YAML 预览");
+    expect(html).toContain("编辑 YAML");
+    expect(html).not.toContain("visual-graph");
+    expect(mocks.yamlHighlight).toMatchObject({ content: "mixed-port: 7897\nrules:\n  - \"MATCH,DIRECT\"\n" });
+    expect(mocks.tabs[0]).toMatchObject({ value: "yaml" });
+    mocks.tabs[0].onValueChange("quick");
+    expect(onSubscriptionModeChange).toHaveBeenCalledWith("standard");
+    mocks.tabs[0].onValueChange("yaml");
+    expect(onSubscriptionModeChange).toHaveBeenCalledWith("yaml");
+    mocks.tabs[1].onValueChange("edit");
+    mocks.inputSection.onToggle();
+    mocks.textareas[0].onChange({ target: { value: "mixed-port: 7899" } });
+    expect(onRawYamlChange).toHaveBeenCalledWith("mixed-port: 7899");
+
+    const errorHtml = renderToStaticMarkup(
+      React.createElement(HomeLayout, {
+        ...baseProps,
+        subscriptionMode: "yaml",
+        rawYaml: "proxies: bad",
+        generatedYaml: "",
+        generatedYamlError: "YAML 中的 proxies 必须是数组",
+      })
+    );
+    expect(errorHtml).toContain("YAML 配置有错误");
+    expect(errorHtml).toContain("YAML 中的 proxies 必须是数组");
+
+    const editingBlankYamlHtml = renderToStaticMarkup(
+      React.createElement(HomeLayout, {
+        ...baseProps,
+        editSubscriptionId: "sub-yaml",
+        subscriptionMode: "yaml",
+        rawYaml: "",
+        generatedYaml: "",
+        hasValidSources: false,
+        configLoading: false,
+      })
+    );
+    expect(editingBlankYamlHtml).toContain("YAML 浏览与编辑");
+    expect(mocks.buttons.at(-3)).toMatchObject({ disabled: true });
+    mocks.tabs[0].onValueChange("advanced");
+    expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "advanced" });
   });
 });

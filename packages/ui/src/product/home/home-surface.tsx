@@ -82,6 +82,10 @@ function HomeSurfaceInner({ adapter }: Props) {
     experimentalCnUseCnRuleSet,
     proxyGroupNameOverrides,
     appliedTemplateId,
+    subscriptionMode,
+    rawYaml,
+    setSubscriptionMode,
+    setRawYaml,
   } = useConfigStore();
   const { user, fetchUser, clearUser } = useUserStore();
   const userId = user?.id ?? null;
@@ -212,6 +216,10 @@ function HomeSurfaceInner({ adapter }: Props) {
       editSubscriptionId={editSubscriptionId}
       generatedYaml={generatedYaml}
       generatedYamlError={generatedYamlError}
+      subscriptionMode={subscriptionMode}
+      rawYaml={rawYaml}
+      onSubscriptionModeChange={setSubscriptionMode}
+      onRawYamlChange={setRawYaml}
       configLoading={configLoading}
       hasValidSources={hasValidSources}
       handleGenerate={handleGenerate}

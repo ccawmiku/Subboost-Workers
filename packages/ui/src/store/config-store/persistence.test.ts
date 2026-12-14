@@ -56,6 +56,8 @@ describe("config store persistence", () => {
   it("round-trips the normalized node-name filter without persisting node snapshots", () => {
     const state = {
       ...structuredClone(initialState),
+      subscriptionMode: "yaml" as const,
+      rawYaml: "mixed-port: 7897\n",
       nodes: [{ name: "完整节点快照" }],
       nodeNameFilter: {
         enabled: true,
@@ -66,15 +68,21 @@ describe("config store persistence", () => {
     const persisted = partializeConfigState(state);
 
     expect(persisted).toMatchObject({
+      subscriptionMode: "yaml",
+      rawYaml: "mixed-port: 7897\n",
       nodeNameFilter: {
         enabled: true,
         excludeRegexes: ["expire", "test"],
       },
     });
     expect(persisted).not.toHaveProperty("nodes");
-    expect(normalizePersistedConfigState(persisted).nodeNameFilter).toEqual({
-      enabled: true,
-      excludeRegexes: ["expire", "test"],
+    expect(normalizePersistedConfigState(persisted)).toMatchObject({
+      subscriptionMode: "yaml",
+      rawYaml: "mixed-port: 7897\n",
+      nodeNameFilter: {
+        enabled: true,
+        excludeRegexes: ["expire", "test"],
+      },
     });
   });
 

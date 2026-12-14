@@ -1,9 +1,16 @@
 import type { ConfigActions } from "../definitions";
 import { parseNodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
+import {
+  DEFAULT_RAW_YAML_TEMPLATE,
+  stripProxiesFromYaml,
+  type SubscriptionMode,
+} from "@subboost/core/subscription/raw-yaml";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 
 type SettingsActions = Pick<
   ConfigActions,
+  | "setSubscriptionMode"
+  | "setRawYaml"
   | "setDnsYaml"
   | "setMixedPort"
   | "setAllowLan"
@@ -23,6 +30,24 @@ export function createSettingsActions(
   setAndGenerateConfig: SetAndGenerateConfig
 ): SettingsActions {
   return {
+    setSubscriptionMode: (mode: SubscriptionMode) => {
+      const nextMode: SubscriptionMode = mode === "yaml" ? "yaml" : "standard";
+      setAndGenerateConfig((state) => {
+        if (nextMode === "yaml" && !state.rawYaml.trim()) {
+          const seeded = state.generatedYaml ? stripProxiesFromYaml(state.generatedYaml) : "";
+          return {
+            subscriptionMode: "yaml",
+            rawYaml: seeded.trim() ? seeded : DEFAULT_RAW_YAML_TEMPLATE,
+          };
+        }
+        return { subscriptionMode: nextMode };
+      });
+    },
+
+    setRawYaml: (yaml: string) => {
+      setAndGenerateConfig(() => ({ rawYaml: yaml }));
+    },
+
     setDnsYaml: (yaml: string) => {
       setAndGenerateConfig(() => ({ dnsYaml: yaml }));
     },

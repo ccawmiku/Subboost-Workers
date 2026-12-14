@@ -59,6 +59,7 @@ vi.mock("lucide-react", () => ({
   Settings: () => null,
   Shield: () => null,
   Star: () => null,
+  Terminal: () => React.createElement("span", { "data-testid": "terminal-icon" }, "YAML"),
   Trash2: () => null,
 }));
 vi.mock("@subboost/ui/components/ui/button", () => ({
@@ -643,5 +644,40 @@ describe("SubscriptionDashboardSurface", () => {
       "Failed to save subscription settings:",
       expect.objectContaining({ message: "save failed" })
     );
+  });
+
+  it("distinguishes YAML-managed subscriptions with a dedicated icon and badge", () => {
+    const yamlSub = {
+      ...subscription,
+      id: "sub-yaml",
+      name: "Agent-Managed",
+      subscriptionMode: "yaml" as const,
+    };
+    const { html } = renderSurface(createAdapter(), {
+      0: [subscription, yamlSub],
+      1: false,
+    });
+
+    expect(html).toContain("Agent-Managed");
+    expect(html).toContain("YAML 托管");
+    expect(html).toContain('data-testid="terminal-icon"');
+    const newYamlButton = mocks.captures.buttons.find(
+      (props: any) =>
+        props.asChild &&
+        props.children?.props?.href === "/new?mode=yaml" &&
+        renderToStaticMarkup(props.children).includes("新建 YAML 订阅")
+    );
+    expect(newYamlButton).toBeTruthy();
+
+    const queryResult = renderSurface(
+      createAdapter({ newSubscriptionHref: "/?newSubscription=1" }),
+      { 0: [yamlSub], 1: false }
+    );
+    expect(
+      mocks.captures.buttons.some(
+        (props: any) => props.asChild && props.children?.props?.href === "/?newSubscription=1&mode=yaml"
+      )
+    ).toBe(true);
+    expect(queryResult.html).toContain("YAML 托管");
   });
 });

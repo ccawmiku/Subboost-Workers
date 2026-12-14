@@ -1,5 +1,6 @@
 import { stripImportedNodeControlFieldsFromList } from "@subboost/core/subscription/imported-node-controls";
 import { parseNodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
+import { resolveSubscriptionMode } from "@subboost/core/subscription/raw-yaml";
 import { normalizeSubscriptionResponseInfo } from "@subboost/core/subscription/subscription-response-info";
 import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/url-input";
 import type { ParsedNode } from "@subboost/core/types/node";
@@ -160,6 +161,16 @@ export function normalizeSubscriptionConfigForPersistence(
     baseConfig.nodeNameFilter = parseNodeNameFilterConfig(baseConfig.nodeNameFilter);
   }
 
+  if (baseConfig.subscriptionMode === "yaml") {
+    baseConfig.subscriptionMode = "yaml";
+  } else {
+    delete baseConfig.subscriptionMode;
+  }
+
+  if (typeof baseConfig.rawYaml !== "string") {
+    delete baseConfig.rawYaml;
+  }
+
   if (typeof input.smartNodeMatchingEnabled === "boolean") {
     baseConfig.smartNodeMatchingEnabled = input.smartNodeMatchingEnabled;
   } else if (typeof baseConfig.smartNodeMatchingEnabled !== "boolean" && options.defaultSmartNodeMatchingEnabled !== undefined) {
@@ -205,6 +216,7 @@ export function serializeSubscriptionSummaryData(
     ...(options.yamlUrl ? { yamlUrl: options.yamlUrl } : {}),
     ...(options.includeCounts ? { nodeCount: secrets.nodes.length, sourceCount: sources.length } : {}),
     isPrimary: subscription.isPrimary,
+    subscriptionMode: resolveSubscriptionMode(secrets.config),
     autoUpdateInterval: subscription.autoUpdateInterval ?? null,
     smartNodeMatchingEnabled: resolveSmartNodeMatchingEnabled(secrets.config),
     ...("cacheExpiresAt" in subscription ? { cacheExpiresAt: maybeIso(subscription.cacheExpiresAt, dateMode) } : {}),

@@ -20,6 +20,7 @@ function fingerprint(value: unknown): string {
 }
 
 function orderedRules(state: StoreState) {
+  if (state.subscriptionMode === "yaml") return [];
   return buildGeneratedRuleEntries({
     enabledModules: state.enabledProxyGroups, customRules: state.customRules,
     customRuleSets: state.customRuleSets, customProxyGroups: state.customProxyGroups, builtinRuleEdits: state.builtinRuleEdits,
@@ -87,6 +88,7 @@ function editorSnapshot(state: StoreState, rules: GeneratedRuleEntry[]) {
     template: state.template, appliedTemplateId: state.appliedTemplateId,
     proxyGroupAdvancedModeEnabled: state.proxyGroupAdvancedModeEnabled,
     dnsYaml: state.dnsYaml, mixedPort: state.mixedPort, allowLan: state.allowLan,
+    subscriptionMode: state.subscriptionMode, rawYaml: state.rawYaml,
     testUrl: state.testUrl, testInterval: state.testInterval, sharedHealthChecks: state.sharedHealthChecks,
     ruleProviderBaseUrl: state.ruleProviderBaseUrl, cnIpNoResolve: state.cnIpNoResolve,
     experimentalCnUseCnRuleSet: state.experimentalCnUseCnRuleSet,
@@ -317,7 +319,9 @@ export async function prepareSubscriptionEdit(subscription: SubscriptionDetail, 
     ...(meta.name !== originalName ? { name: meta.name } : {}),
     ...(meta.autoUpdateInterval !== originalInterval ? { autoUpdateInterval: meta.autoUpdateInterval } : {}),
   };
-  if (urls.length === 0 && nodes.length === 0) throw new Error("At least one URL or node is required.");
+  if (urls.length === 0 && nodes.length === 0 && !(edited.subscriptionMode === "yaml" && edited.rawYaml.trim())) {
+    throw new Error("At least one URL or node is required.");
+  }
   const rules = orderedRules(edited);
   return {
     changes, previewHash: fingerprint(changes), editor: editorSnapshot(edited, rules), settings: meta,

@@ -76,4 +76,38 @@ describe("config store settings actions", () => {
     expect(store.state()).toMatchObject({ sharedHealthChecks: true, testInterval: 600, proxyGroupAdvancedModeEnabled: true, proxyGroupAdvanced });
   });
 
+  it("switches between standard and yaml subscription modes and initializes rawYaml cleanly", () => {
+    const seededStore = createStore({
+      rawYaml: "",
+      generatedYaml: "mixed-port: 7897\nproxies:\n  - {name: A, type: ss, server: 1.1.1.1, port: 443}\nrules:\n  - \"MATCH,DIRECT\"\n",
+    });
+    const seededActions = createSettingsActions(
+      seededStore.set as any,
+      seededStore.get as any,
+      seededStore.setAndGenerateConfig as any
+    );
+    seededActions.setSubscriptionMode("yaml");
+    expect(seededStore.state().subscriptionMode).toBe("yaml");
+    expect(seededStore.state().rawYaml).toContain("mixed-port: 7897");
+    expect(seededStore.state().rawYaml).not.toContain("proxies:");
+
+    seededActions.setRawYaml("mixed-port: 7898\nrules:\n  - \"MATCH,DIRECT\"\n");
+    expect(seededStore.state().rawYaml).toContain("7898");
+
+    seededActions.setSubscriptionMode("standard");
+    expect(seededStore.state().subscriptionMode).toBe("standard");
+
+    seededActions.setSubscriptionMode("yaml");
+    expect(seededStore.state().rawYaml).toContain("7898");
+
+    const emptyStore = createStore({ rawYaml: "  ", generatedYaml: "" });
+    const emptyActions = createSettingsActions(
+      emptyStore.set as any,
+      emptyStore.get as any,
+      emptyStore.setAndGenerateConfig as any
+    );
+    emptyActions.setSubscriptionMode("yaml");
+    expect(emptyStore.state().rawYaml).toContain("include-all-proxies: true");
+  });
+
 });

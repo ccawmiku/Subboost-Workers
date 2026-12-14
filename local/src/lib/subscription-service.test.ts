@@ -724,4 +724,51 @@ describe("local subscription service", () => {
     );
   });
 
+  it("creates and serves YAML-managed subscriptions even without external URLs or imported nodes", async () => {
+    const rawYaml = `mixed-port: 7897
+proxies:
+  - {name: "Direct-Manual", type: trojan, server: t.example.com, port: 443, password: "pw"}
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies: ["Direct-Manual"]
+rules:
+  - "MATCH,Proxy"
+`;
+    const createdRow = row({
+      encryptedUrls: JSON.stringify([]),
+      encryptedNodes: JSON.stringify([]),
+      encryptedConfig: JSON.stringify({ subscriptionMode: "yaml", rawYaml }),
+    });
+    mocks.prisma.subscription.create.mockResolvedValueOnce(createdRow);
+
+    const created = await createSubscription("owner-1", {
+      name: "YAML Only",
+      urls: [],
+      nodes: [],
+      config: { subscriptionMode: "yaml", rawYaml },
+    });
+    expect(created.subscriptionMode).toBe("yaml");
+
+    mocks.prisma.subscription.findUnique.mockResolvedValueOnce(createdRow);
+    const delivered = await generateSubscriptionYaml("token-1");
+    expect(delivered?.yaml).toContain("Direct-Manual");
+    expect(mocks.generateClashYaml).not.toHaveBeenCalled();
+
+    const updatedYaml = await updateSubscription("owner-1", "sub-1", {
+      urls: [],
+      nodes: [],
+      config: { subscriptionMode: "yaml", rawYaml },
+    });
+    expect(updatedYaml).toBeTruthy();
+
+    mocks.prisma.subscription.findUnique.mockResolvedValueOnce(
+      row({
+        encryptedNodes: JSON.stringify([]),
+        encryptedConfig: JSON.stringify({ subscriptionMode: "yaml", rawYaml: "   " }),
+      })
+    );
+    await expect(generateSubscriptionYaml("empty-yaml")).resolves.toBeNull();
+  });
+
 });
