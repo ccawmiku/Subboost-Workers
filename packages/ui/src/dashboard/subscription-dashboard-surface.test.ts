@@ -668,5 +668,16 @@ describe("SubscriptionDashboardSurface", () => {
         renderToStaticMarkup(props.children).includes("新建 YAML 订阅")
     );
     expect(newYamlButton).toBeTruthy();
+
+    const queryResult = renderSurface(
+      createAdapter({ newSubscriptionHref: "/?newSubscription=1" }),
+      { 0: [yamlSub], 1: false }
+    );
+    expect(
+      mocks.captures.buttons.some(
+        (props: any) => props.asChild && props.children?.props?.href === "/?newSubscription=1&mode=yaml"
+      )
+    ).toBe(true);
+    expect(queryResult.html).toContain("YAML 托管");
   });
 });

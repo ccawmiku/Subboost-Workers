@@ -378,5 +378,21 @@ describe("HomeLayout", () => {
     );
     expect(errorHtml).toContain("YAML 配置有错误");
     expect(errorHtml).toContain("YAML 中的 proxies 必须是数组");
+
+    const editingBlankYamlHtml = renderToStaticMarkup(
+      React.createElement(HomeLayout, {
+        ...baseProps,
+        editSubscriptionId: "sub-yaml",
+        subscriptionMode: "yaml",
+        rawYaml: "",
+        generatedYaml: "",
+        hasValidSources: false,
+        configLoading: false,
+      })
+    );
+    expect(editingBlankYamlHtml).toContain("YAML 浏览与编辑");
+    expect(mocks.buttons.at(-3)).toMatchObject({ disabled: true });
+    mocks.tabs[0].onValueChange("advanced");
+    expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "advanced" });
   });
 });

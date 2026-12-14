@@ -127,8 +127,8 @@ export function HomeLayout({
   templateUploadHref = "/templates?upload=1",
   onTemplateUploadOpen,
 }: Props) {
-  const [configTab, setConfigTab] = React.useState<ProductMode>(
-    subscriptionMode === "yaml" ? "yaml" : editSubscriptionId ? "advanced" : "quick"
+  const [standardConfigTab, setStandardConfigTab] = React.useState<"quick" | "advanced">(
+    editSubscriptionId ? "advanced" : "quick"
   );
   const [previewTab, setPreviewTab] = React.useState<"yaml" | "visual" | "edit">(
     subscriptionMode === "yaml" ? "yaml" : "visual"
@@ -136,38 +136,24 @@ export function HomeLayout({
   const interactions = useProductInteractionAdapter();
 
   React.useEffect(() => {
-    if (subscriptionMode === "yaml") {
-      setConfigTab("yaml");
-      return;
-    }
-    setConfigTab((prev) => (prev === "yaml" ? (editSubscriptionId ? "advanced" : "quick") : prev));
-  }, [editSubscriptionId, subscriptionMode]);
+    if (!editSubscriptionId) return;
+    setStandardConfigTab("advanced");
+  }, [editSubscriptionId]);
 
-  React.useEffect(() => {
-    if (!editSubscriptionId || subscriptionMode === "yaml") return;
-    setConfigTab("advanced");
-  }, [editSubscriptionId, subscriptionMode]);
-
-  const isYamlMode = configTab === "yaml" || subscriptionMode === "yaml";
-
-  React.useEffect(() => {
-    if (isYamlMode) {
-      setPreviewTab((prev) => (prev === "visual" ? "yaml" : prev));
-    } else {
-      setPreviewTab((prev) => (prev === "edit" ? "visual" : prev));
-    }
-  }, [isYamlMode]);
+  const isYamlMode = subscriptionMode === "yaml";
+  const configTab: ProductMode = isYamlMode ? "yaml" : standardConfigTab;
+  const activePreviewTab = isYamlMode
+    ? (previewTab === "edit" ? "edit" : "yaml")
+    : (previewTab === "yaml" ? "yaml" : "visual");
 
   const handleConfigTabChange = React.useCallback((value: string) => {
     const nextMode: ProductMode =
       value === "yaml" ? "yaml" : value === "advanced" ? "advanced" : "quick";
-    setConfigTab(nextMode);
     if (nextMode === "yaml") {
       onSubscriptionModeChange?.("yaml");
-      setPreviewTab((prev) => (prev === "visual" ? "yaml" : prev));
     } else {
+      setStandardConfigTab(nextMode);
       onSubscriptionModeChange?.("standard");
-      setPreviewTab((prev) => (prev === "edit" ? "visual" : prev));
     }
     interactions.modeChanged?.({ mode: nextMode });
   }, [interactions, onSubscriptionModeChange]);
@@ -325,7 +311,7 @@ export function HomeLayout({
           } flex flex-col gap-3 min-h-0 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
         >
           <Tabs
-            value={previewTab}
+            value={activePreviewTab}
             onValueChange={(value) => {
               if (value === "yaml" || value === "visual" || value === "edit") setPreviewTab(value);
             }}
