@@ -61,6 +61,7 @@ vi.mock("lucide-react", () => ({
   RefreshCw: () => null,
   Settings: () => null,
   Shield: () => null,
+  Terminal: () => null,
   Trash2: () => null,
 }));
 vi.mock("@subboost/ui/components/ui/button", () => ({
