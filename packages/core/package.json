@@ -32,7 +32,7 @@
     "./types/*": "./src/types/*.ts"
   },
   "dependencies": {
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.6.0",
     "peggy": "^5.1.1",
     "safe-regex2": "^5.1.2"
   }
