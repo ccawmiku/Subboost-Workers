@@ -16,6 +16,7 @@ import {
   normalizeNodeNameFilterConfig,
   type NodeNameFilterConfig,
 } from "@subboost/core/subscription/node-name-filter";
+import { resolveRawYaml, resolveSubscriptionMode } from "@subboost/core/subscription/raw-yaml";
 import { initialState, type ConfigState } from "@subboost/ui/store/config-store/definitions";
 import {
   ensureNodeOriginName,
@@ -474,6 +475,8 @@ export function hydrateSubscriptionEditor(sub: {
     listenerPorts: listenerPortsFromCfg,
     groupListeners: groupListenersFromCfg,
     appliedTemplateId: appliedTemplateIdFromCfg ?? state.appliedTemplateId,
+    subscriptionMode: resolveSubscriptionMode(cfg),
+    rawYaml: resolveRawYaml(cfg),
     nodeNameFilter: nodeNameFilterFromCfg,
     dnsYaml: typeof cfg.dnsYaml === "string" ? (cfg.dnsYaml as string) : state.dnsYaml,
     ruleProviderBaseUrl:

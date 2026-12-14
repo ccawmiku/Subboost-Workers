@@ -19,7 +19,7 @@ export function buildSubscriptionEditorPayload(
   },
 ) {
   const {
-    sources: storeSources, nodes, template, appliedTemplateId, nodeNameFilter, deletedNodeNames, deletedNodes,
+    sources: storeSources, nodes, template, appliedTemplateId, subscriptionMode, rawYaml, nodeNameFilter, deletedNodeNames, deletedNodes,
     enabledProxyGroups, hiddenProxyGroups, customRules, ruleOrder, customProxyGroups, customRuleSets, builtinRuleEdits,
     moduleRuleEditWarningAccepted, dialerProxyGroups, proxyGroupNameOverrides, listenerPorts, dnsYaml,
     ruleProviderBaseUrl, testUrl, testInterval, sharedHealthChecks, cnIpNoResolve, experimentalCnUseCnRuleSet,
@@ -49,6 +49,8 @@ export function buildSubscriptionEditorPayload(
     ...(hasSubscriptionInfo ? { subscriptionInfo } : {}),
     // 订阅链接存储“结构化配置 + 节点列表”用于生成配置
     config: {
+      ...(subscriptionMode === "yaml" ? { subscriptionMode: "yaml" } : {}),
+      ...(subscriptionMode === "yaml" || rawYaml ? { rawYaml } : {}),
       template,
       appliedTemplateId,
       smartNodeMatchingEnabled,

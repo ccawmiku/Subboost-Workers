@@ -216,8 +216,13 @@ export function createSecretRedactor(options: { secretKey: string; scope: string
   function redactHeaders(headers: Record<string, unknown>, vault?: SecretVault): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(headers)) {
-      if (typeof value === "string" && SENSITIVE_HEADER_RE.test(key.trim())) {
+      const isSensitive = SENSITIVE_HEADER_RE.test(key.trim());
+      if (isSensitive && typeof value === "string") {
         out[key] = redactScalar("HEADER", value, vault);
+      } else if (isSensitive && Array.isArray(value)) {
+        out[key] = value.map((item) =>
+          typeof item === "string" ? redactScalar("HEADER", item, vault) : item
+        );
       } else {
         out[key] = value;
       }
@@ -579,53 +584,65 @@ export function createSecretRedactor(options: { secretKey: string; scope: string
   }
 
   function redactYamlSourceText(content: string, vault?: SecretVault): string {
+    const localVault = createEmptyVault();
+    let result: string;
     try {
       const parsed = yaml.load(content);
       if (!isRecord(parsed)) {
-        return content
+        result = content
           .split(/\r?\n/)
-          .map((line) => redactProxyLink(line, vault))
+          .map((line) => redactProxyLink(line, localVault))
           .join("\n");
-      }
-      const next: Record<string, unknown> = { ...parsed };
-      if (Array.isArray(next.proxies)) {
-        next.proxies = next.proxies.map((proxy) => redactNode(proxy, vault));
-      }
-      if (isRecord(next["proxy-providers"])) {
-        const providers: Record<string, unknown> = {};
-        for (const [name, provider] of Object.entries(next["proxy-providers"])) {
-          if (isRecord(provider)) {
-            const updated: Record<string, unknown> = { ...provider };
-            if (typeof updated.url === "string") updated.url = redactSubscriptionUrl(updated.url, vault);
-            if (isRecord(updated.header)) updated.header = redactHeaders(updated.header, vault);
-            providers[name] = updated;
-          } else {
-            providers[name] = provider;
-          }
+      } else {
+        const next: Record<string, unknown> = { ...parsed };
+        if (Array.isArray(next.proxies)) {
+          next.proxies = next.proxies.map((proxy) => redactNode(proxy, localVault));
         }
-        next["proxy-providers"] = providers;
-      }
-      if (Array.isArray(next.listeners)) {
-        next.listeners = next.listeners.map((listener) => {
-          if (!isRecord(listener)) return listener;
-          const updated = { ...listener };
-          if (Array.isArray(updated.users)) {
-            updated.users = updated.users.map((user) =>
-              isRecord(user) && typeof user.password === "string"
-                ? { ...user, password: redactScalar("PASSWORD", user.password, vault) }
-                : user
-            );
+        if (isRecord(next["proxy-providers"])) {
+          const providers: Record<string, unknown> = {};
+          for (const [name, provider] of Object.entries(next["proxy-providers"])) {
+            if (isRecord(provider)) {
+              const updated: Record<string, unknown> = { ...provider };
+              if (typeof updated.url === "string") updated.url = redactSubscriptionUrl(updated.url, localVault);
+              if (isRecord(updated.header)) updated.header = redactHeaders(updated.header, localVault);
+              providers[name] = updated;
+            } else {
+              providers[name] = provider;
+            }
           }
-          return updated;
-        });
+          next["proxy-providers"] = providers;
+        }
+        if (Array.isArray(next.listeners)) {
+          next.listeners = next.listeners.map((listener) => {
+            if (!isRecord(listener)) return listener;
+            const updated = { ...listener };
+            if (Array.isArray(updated.users)) {
+              updated.users = updated.users.map((user) =>
+                isRecord(user) && typeof user.password === "string"
+                  ? { ...user, password: redactScalar("PASSWORD", user.password, localVault) }
+                  : user
+              );
+            }
+            return updated;
+          });
+        }
+        result = yaml.dump(next, { lineWidth: -1, noRefs: true });
       }
-      return yaml.dump(next, { lineWidth: -1, noRefs: true });
     } catch {
-      return content
+      result = content
         .split(/\r?\n/)
-        .map((line) => redactProxyLink(line, vault))
+        .map((line) => redactProxyLink(line, localVault))
         .join("\n");
     }
+    if (localVault.secrets.size === 0) {
+      return content;
+    }
+    if (vault) {
+      for (const [placeholder, real] of localVault.secrets) {
+        vault.secrets.set(placeholder, real);
+      }
+    }
+    return result;
   }
 
   function redactSourceText(type: unknown, content: string, vault?: SecretVault): string {
@@ -716,6 +733,9 @@ export function createSecretRedactor(options: { secretKey: string; scope: string
         return next;
       });
     }
+    if (typeof out.rawYaml === "string" && out.rawYaml) {
+      out.rawYaml = redactSourceText("yaml", out.rawYaml, vault);
+    }
     return out;
   }
 
@@ -743,6 +763,13 @@ export function createSecretRedactor(options: { secretKey: string; scope: string
     }
     if (isRecord(out.subscription)) {
       out.subscription = redactSubscriptionDetail(out.subscription);
+    }
+    if (isRecord(out.editor)) {
+      const nextEditor: Record<string, unknown> = { ...out.editor };
+      if (typeof nextEditor.rawYaml === "string" && nextEditor.rawYaml) {
+        nextEditor.rawYaml = redactSourceText("yaml", nextEditor.rawYaml);
+      }
+      out.editor = nextEditor;
     }
     if (Array.isArray(out.parsedNodes)) {
       out.parsedNodes = out.parsedNodes.map((node) => redactNode(node));

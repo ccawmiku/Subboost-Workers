@@ -231,6 +231,7 @@ describe("subscription CRUD shared helpers", () => {
       })
     ).toMatchObject({
       id: "sub-1",
+      subscriptionMode: "standard",
       nodeCount: 1,
       sourceCount: 1,
       smartNodeMatchingEnabled: false,
@@ -247,6 +248,25 @@ describe("subscription CRUD shared helpers", () => {
       },
       yamlUrl: "https://subboost.example/s/token-1.yaml",
     });
+
+    const yamlConfig = normalizeSubscriptionConfigForPersistence({
+      config: { subscriptionMode: "yaml", rawYaml: "mixed-port: 7897\n" },
+    });
+    expect(yamlConfig).toEqual({
+      subscriptionMode: "yaml",
+      rawYaml: "mixed-port: 7897\n",
+    });
+    expect(
+      serializeSubscriptionSummaryData(subscription, { nodes: [], config: yamlConfig }, {
+        subscriptionUrl: "https://subboost.example/s/token-1",
+      })
+    ).toMatchObject({ subscriptionMode: "yaml" });
+
+    expect(
+      normalizeSubscriptionConfigForPersistence({
+        config: { subscriptionMode: "other", rawYaml: 123 },
+      })
+    ).toEqual({});
 
     expect(
       serializeSubscriptionDetailData(subscription, secrets, {

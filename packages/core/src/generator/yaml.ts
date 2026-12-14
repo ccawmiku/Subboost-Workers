@@ -69,7 +69,7 @@ const PROXY_FIELD_ORDER_TLS = ["tls", "sni", "servername", "skip-cert-verify", "
 const PROXY_FIELD_ORDER_TRANSPORT = ["network", "flow", "alpn", "udp"];
 const PROXY_FIELD_ORDER_ADVANCED = ["reality-opts", "ws-opts", "grpc-opts", "h2-opts", "http-opts", "xhttp-opts"];
 const PROXY_FIELD_CHAIN_LAST = "dialer-proxy";
-const PROXY_GROUP_FIELD_ORDER = [
+export const PROXY_GROUP_FIELD_ORDER = [
   "name",
   "type",
   "proxies",
@@ -147,7 +147,7 @@ export function canonicalizeProxy(node: Record<string, unknown>): Record<string,
   return out;
 }
 
-function getOrderedMappingKeys(record: Record<string, unknown>, preferredKeys: readonly string[]): string[] {
+export function getOrderedMappingKeys(record: Record<string, unknown>, preferredKeys: readonly string[]): string[] {
   const keys = Object.keys(record).filter((k) => record[k] !== undefined && !k.startsWith("_"));
   const out: string[] = [];
   const seen = new Set<string>();
@@ -175,7 +175,7 @@ function escapeYamlDoubleQuotedString(value: string): string {
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
-function toYamlKey(key: string): string {
+export function toYamlKey(key: string): string {
   if (/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key) && !/^(?:null|true|false|yes|no|on|off)$/i.test(key)) return key;
   return `"${escapeYamlDoubleQuotedString(key)}"`;
 }
@@ -183,7 +183,7 @@ function toYamlKey(key: string): string {
 /**
  * 将值转为紧凑的内联 YAML 格式
  */
-function toInlineYaml(value: unknown): string {
+export function toInlineYaml(value: unknown): string {
   if (value === null || value === undefined) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") return String(value);
@@ -241,7 +241,7 @@ function toInlineYaml(value: unknown): string {
   return String(value);
 }
 
-function toBlockSequenceScalar(value: string): string {
+export function toBlockSequenceScalar(value: string): string {
   const trimmed = value.trim();
   const ambiguous =
     !value ||
@@ -290,7 +290,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function appendYamlField(lines: string[], key: string, value: unknown, indent = "") {
+export function appendYamlField(lines: string[], key: string, value: unknown, indent = "") {
   if (value === undefined) return;
 
   if (!isPlainObject(value)) {
@@ -310,7 +310,7 @@ function appendYamlField(lines: string[], key: string, value: unknown, indent = 
   }
 }
 
-function appendListenersSection(lines: string[], listeners: unknown): boolean {
+export function appendListenersSection(lines: string[], listeners: unknown): boolean {
   if (listeners === undefined) return false;
 
   if (!Array.isArray(listeners)) {

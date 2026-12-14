@@ -7,16 +7,21 @@ import {
   AlertTriangle,
   ExternalLink,
   Eye,
+  FileCode,
   Loader2,
+  Pencil,
   Settings2,
+  Terminal,
   Upload,
   Zap,
 } from "lucide-react";
 import { Button } from "@subboost/ui/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@subboost/ui/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@subboost/ui/components/ui/tabs";
+import { Textarea } from "@subboost/ui/components/ui/textarea";
 import { QuickMode } from "@subboost/ui/product/converter/quick-mode";
 import { AdvancedMode } from "@subboost/ui/product/converter/advanced-mode";
+import { InputSection } from "@subboost/ui/product/converter/advanced-mode/sections/input-section";
 import { UnsavedPrompt } from "@subboost/ui/product/home/unsaved-prompt";
 import { VisualGraph } from "@subboost/ui/product/preview/visual-graph";
 import { YamlHighlight } from "@subboost/ui/product/preview/diff-highlight";
@@ -26,6 +31,7 @@ import { useProductInteractionAdapter, type ProductMode } from "@subboost/ui/pro
 import { cn } from "@subboost/ui/lib/utils";
 import type { User } from "@subboost/ui/store/user-store";
 import type { AutoUpdateIntervalPolicy } from "@subboost/core/subscription/auto-update-interval";
+import type { SubscriptionMode } from "@subboost/core/subscription/raw-yaml";
 
 type EditingSubscription = {
   id: string;
@@ -71,6 +77,10 @@ type Props = {
 
   generatedYaml: string;
   generatedYamlError: string | null;
+  subscriptionMode?: SubscriptionMode;
+  rawYaml?: string;
+  onSubscriptionModeChange?: (mode: SubscriptionMode) => void;
+  onRawYamlChange?: (yaml: string) => void;
   configLoading: boolean;
   hasValidSources: boolean;
 
@@ -102,6 +112,10 @@ export function HomeLayout({
   editSubscriptionId,
   generatedYaml,
   generatedYamlError,
+  subscriptionMode = "standard",
+  rawYaml = "",
+  onSubscriptionModeChange,
+  onRawYamlChange,
   configLoading,
   hasValidSources,
   handleGenerate,
@@ -113,19 +127,50 @@ export function HomeLayout({
   templateUploadHref = "/templates?upload=1",
   onTemplateUploadOpen,
 }: Props) {
-  const [configTab, setConfigTab] = React.useState<"quick" | "advanced">(editSubscriptionId ? "advanced" : "quick");
+  const [configTab, setConfigTab] = React.useState<ProductMode>(
+    subscriptionMode === "yaml" ? "yaml" : editSubscriptionId ? "advanced" : "quick"
+  );
+  const [previewTab, setPreviewTab] = React.useState<"yaml" | "visual" | "edit">(
+    subscriptionMode === "yaml" ? "yaml" : "visual"
+  );
   const interactions = useProductInteractionAdapter();
 
   React.useEffect(() => {
-    if (!editSubscriptionId) return;
+    if (subscriptionMode === "yaml") {
+      setConfigTab("yaml");
+      return;
+    }
+    setConfigTab((prev) => (prev === "yaml" ? (editSubscriptionId ? "advanced" : "quick") : prev));
+  }, [editSubscriptionId, subscriptionMode]);
+
+  React.useEffect(() => {
+    if (!editSubscriptionId || subscriptionMode === "yaml") return;
     setConfigTab("advanced");
-  }, [editSubscriptionId]);
+  }, [editSubscriptionId, subscriptionMode]);
+
+  const isYamlMode = configTab === "yaml" || subscriptionMode === "yaml";
+
+  React.useEffect(() => {
+    if (isYamlMode) {
+      setPreviewTab((prev) => (prev === "visual" ? "yaml" : prev));
+    } else {
+      setPreviewTab((prev) => (prev === "edit" ? "visual" : prev));
+    }
+  }, [isYamlMode]);
 
   const handleConfigTabChange = React.useCallback((value: string) => {
-    const nextMode: ProductMode = value === "advanced" ? "advanced" : "quick";
+    const nextMode: ProductMode =
+      value === "yaml" ? "yaml" : value === "advanced" ? "advanced" : "quick";
     setConfigTab(nextMode);
+    if (nextMode === "yaml") {
+      onSubscriptionModeChange?.("yaml");
+      setPreviewTab((prev) => (prev === "visual" ? "yaml" : prev));
+    } else {
+      onSubscriptionModeChange?.("standard");
+      setPreviewTab((prev) => (prev === "edit" ? "visual" : prev));
+    }
     interactions.modeChanged?.({ mode: nextMode });
-  }, [interactions]);
+  }, [interactions, onSubscriptionModeChange]);
 
   const handleTemplateUploadOpen = React.useCallback(() => {
     onTemplateUploadOpen?.();
@@ -193,14 +238,18 @@ export function HomeLayout({
                       </span>
                     )}
                   </CardTitle>
-                  <TabsList className={cn(artisticTabsListClassName, "self-start")}>
-                    <TabsTrigger value="quick" className={cn(artisticTabsTriggerClassName, "min-w-[7rem]")}>
+                  <TabsList className={cn(artisticTabsListClassName, "self-start flex-wrap")}>
+                    <TabsTrigger value="quick" className={cn(artisticTabsTriggerClassName, "min-w-[6rem]")}>
                       <Zap className={artisticTabsIconClassName} />
                       快捷模式
                     </TabsTrigger>
-                    <TabsTrigger value="advanced" className={cn(artisticTabsTriggerClassName, "min-w-[7rem]")}>
+                    <TabsTrigger value="advanced" className={cn(artisticTabsTriggerClassName, "min-w-[6rem]")}>
                       <Settings2 className={artisticTabsIconClassName} />
                       高级模式
+                    </TabsTrigger>
+                    <TabsTrigger value="yaml" className={cn(artisticTabsTriggerClassName, "min-w-[6.25rem]")}>
+                      <Terminal className={artisticTabsIconClassName} />
+                      YAML 托管
                     </TabsTrigger>
                   </TabsList>
                 </div>
@@ -218,9 +267,26 @@ export function HomeLayout({
                 >
                   <AdvancedMode />
                 </TabsContent>
+                <TabsContent
+                  value="yaml"
+                  className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:pr-1"
+                >
+                  <div className="flex flex-col gap-3 pb-2">
+                    <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-fg-60">
+                      YAML 托管模式：此处仅管理节点导入（支持 Worker 直连 / Tunnel 拉取），导入的节点会自动写入输出配置的
+                      <code className="mx-1 font-mono text-emerald-500">proxies</code>
+                      段；基础/DNS、代理组与分流规则完全由右侧 YAML 或 MCP 直接控制。
+                    </div>
+                    <InputSection isExpanded onToggle={() => {}} />
+                  </div>
+                </TabsContent>
               </CardContent>
               <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
-                <Button className="h-10" onClick={() => handleGenerate(configTab)} disabled={configLoading || !hasValidSources}>
+                <Button
+                  className="h-10"
+                  onClick={() => handleGenerate(configTab)}
+                  disabled={configLoading || (isYamlMode ? !hasValidSources && !rawYaml.trim() : !hasValidSources)}
+                >
                   {configLoading ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -258,22 +324,41 @@ export function HomeLayout({
             showAiColumn ? "lg:col-span-4 xl:col-span-4" : "lg:col-span-6 xl:col-span-6"
           } flex flex-col gap-3 min-h-0 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
         >
-          <Tabs defaultValue="visual" className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
+          <Tabs
+            value={previewTab}
+            onValueChange={(value) => {
+              if (value === "yaml" || value === "visual" || value === "edit") setPreviewTab(value);
+            }}
+            className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
+          >
             <Card className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
               <CardHeader className="pb-3 flex-shrink-0">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base lg:text-lg flex items-center gap-2">
                     <Eye className="h-5 w-5 text-indigo-400" />
-                    预览
+                    {isYamlMode ? "YAML 浏览与编辑" : "预览"}
                   </CardTitle>
-                  <TabsList className="h-8">
-                    <TabsTrigger value="yaml" className="text-xs px-3 h-6">
-                      YAML
-                    </TabsTrigger>
-                    <TabsTrigger value="visual" className="text-xs px-3 h-6">
-                      可视化
-                    </TabsTrigger>
-                  </TabsList>
+                  {isYamlMode ? (
+                    <TabsList className="h-8">
+                      <TabsTrigger value="yaml" className="text-xs px-3 h-6 gap-1">
+                        <FileCode className="h-3.5 w-3.5" />
+                        YAML 预览
+                      </TabsTrigger>
+                      <TabsTrigger value="edit" className="text-xs px-3 h-6 gap-1">
+                        <Pencil className="h-3.5 w-3.5" />
+                        编辑 YAML
+                      </TabsTrigger>
+                    </TabsList>
+                  ) : (
+                    <TabsList className="h-8">
+                      <TabsTrigger value="yaml" className="text-xs px-3 h-6">
+                        YAML
+                      </TabsTrigger>
+                      <TabsTrigger value="visual" className="text-xs px-3 h-6">
+                        可视化
+                      </TabsTrigger>
+                    </TabsList>
+                  )}
                 </div>
               </CardHeader>
               <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
@@ -286,7 +371,9 @@ export function HomeLayout({
                         <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3">
                           <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-rose-300" />
                           <div>
-                            <div className="font-medium text-rose-100">基础和 DNS 配置有错误</div>
+                            <div className="font-medium text-rose-100">
+                              {isYamlMode ? "YAML 配置有错误" : "基础和 DNS 配置有错误"}
+                            </div>
                             <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-rose-100/90">
                               {generatedYamlError}
                             </pre>
@@ -319,11 +406,29 @@ export function HomeLayout({
                     </div>
                   </div>
                 </TabsContent>
-                <TabsContent value="visual" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0">
-                  <div className="h-[clamp(420px,70vh,820px)] lg:h-full rounded-xl bg-ink/5 border border-ink/10 overflow-hidden">
-                    <VisualGraph />
-                  </div>
-                </TabsContent>
+                {isYamlMode ? (
+                  <TabsContent value="edit" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 flex flex-col gap-2">
+                    <Textarea
+                      value={rawYaml}
+                      onChange={(e) => onRawYamlChange?.(e.target.value)}
+                      spellCheck={false}
+                      placeholder="# 在此直接编写完整的 Mihomo YAML 配置（导入源节点会自动注入 proxies 段）"
+                      className="h-[clamp(420px,70vh,820px)] lg:h-full flex-1 resize-none font-mono text-xs leading-relaxed bg-ink/5 border-ink/10"
+                    />
+                    {generatedYamlError && (
+                      <div className="flex items-start gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-500 shrink-0">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                        <span className="whitespace-pre-wrap break-words">{generatedYamlError}</span>
+                      </div>
+                    )}
+                  </TabsContent>
+                ) : (
+                  <TabsContent value="visual" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0">
+                    <div className="h-[clamp(420px,70vh,820px)] lg:h-full rounded-xl bg-ink/5 border border-ink/10 overflow-hidden">
+                      <VisualGraph />
+                    </div>
+                  </TabsContent>
+                )}
               </CardContent>
               <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
                 <Button

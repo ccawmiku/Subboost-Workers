@@ -140,6 +140,8 @@ export const editorOperations = {
     union(nil, object({ port, enabled: bool, allowLan: bool }, "port")),
   ]),
   setSubscription: args([object({ name, autoUpdateInterval: union(integer(1), nil), smartNodeMatchingEnabled: bool })]),
+  setSubscriptionMode: args([choice("standard", "yaml")]),
+  setRawYaml: args([content]),
   reset: args([]),
 } satisfies Record<Exclude<keyof ConfigActions, DraftOnly> | ProtocolOnly, ReturnType<typeof args>>;
 

@@ -121,7 +121,7 @@ export function useHomeActions({
       const error = useConfigStore.getState().generatedYamlError;
       if (error) {
         trackConfigGenerate(mode, "validationError");
-        toast({ title: "基础和 DNS 配置有错误", description: error, variant: "destructive" });
+        toast({ title: mode === "yaml" ? "YAML 配置有错误" : "基础和 DNS 配置有错误", description: error, variant: "destructive" });
         return;
       }
       const changed = before !== after;
@@ -170,7 +170,7 @@ export function useHomeActions({
     const error = useConfigStore.getState().generatedYamlError;
     if (error) {
       trackConfigGenerate(mode, "validationError");
-      toast({ title: "基础和 DNS 配置有错误", description: error, variant: "destructive" });
+      toast({ title: mode === "yaml" ? "YAML 配置有错误" : "基础和 DNS 配置有错误", description: error, variant: "destructive" });
       return;
     }
     toast({ title: before !== after ? "已生成配置" : "配置未变化", variant: before !== after ? "success" : "info" });

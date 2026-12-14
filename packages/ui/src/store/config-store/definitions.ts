@@ -24,6 +24,7 @@ import {
   DEFAULT_NODE_NAME_FILTER_CONFIG,
   type NodeNameFilterConfig,
 } from "@subboost/core/subscription/node-name-filter";
+import type { SubscriptionMode } from "@subboost/core/subscription/raw-yaml";
 import { getActiveProductApiAdapter } from "@subboost/ui/product/api-adapter";
 import {
   getNodeSourceIds,
@@ -219,6 +220,10 @@ export interface ConfigState {
   // 当前“使用中的模板来源”（用于统计模板使用次数）
   appliedTemplateId: string | null;
 
+  // 订阅管理模式（普通模式 / YAML 托管）与自由 YAML 内容
+  subscriptionMode: SubscriptionMode;
+  rawYaml: string;
+
   // DNS 配置 (YAML 文本)
   dnsYaml: string;
 
@@ -315,7 +320,9 @@ export interface ConfigActions {
   addNodeToDialerGroup: (groupId: string, nodeName: string, isRelay: boolean) => void;
   removeNodeFromDialerGroup: (groupId: string, nodeName: string, isRelay: boolean) => void;
 
-  // DNS
+  // YAML 托管模式 & DNS
+  setSubscriptionMode: (mode: SubscriptionMode) => void;
+  setRawYaml: (yaml: string) => void;
   setDnsYaml: (yaml: string) => void;
 
   // 其他设置
@@ -390,6 +397,8 @@ export const initialState: ConfigState = {
   ruleOrder: [],
   moduleRuleEditWarningAccepted: false,
   appliedTemplateId: getBuiltinTemplateId("minimal"),
+  subscriptionMode: "standard",
+  rawYaml: "",
   dnsYaml: DEFAULT_BASE_CONFIG_YAML,
   mixedPort: DEFAULT_SUBBOOST_CONFIG.mixedPort,
   allowLan: DEFAULT_SUBBOOST_CONFIG.allowLan,

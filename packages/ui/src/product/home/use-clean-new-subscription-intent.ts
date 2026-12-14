@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { isCleanNewSubscriptionIntent } from "@subboost/ui/product/subscription/home-url-intent";
+import {
+  isCleanNewSubscriptionIntent,
+  isCleanNewYamlSubscriptionIntent,
+} from "@subboost/ui/product/subscription/home-url-intent";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 
 type Options = {
@@ -22,6 +25,7 @@ export function useCleanNewSubscriptionIntent({
   setCopied,
 }: Options) {
   const shouldStartCleanNewSubscription = isCleanNewSubscriptionIntent(searchParams);
+  const shouldStartYamlMode = isCleanNewYamlSubscriptionIntent(searchParams);
   const handledNewSubscriptionIntentRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -32,8 +36,13 @@ export function useCleanNewSubscriptionIntent({
     if (!authChecked || handledNewSubscriptionIntentRef.current) return;
 
     handledNewSubscriptionIntentRef.current = true;
-    useConfigStore.getState().reset();
-    useConfigStore.getState().generateConfig();
+    const store = useConfigStore.getState();
+    store.reset();
+    if (shouldStartYamlMode) {
+      store.setSubscriptionMode("yaml");
+    } else {
+      store.generateConfig();
+    }
     setEditingSubscription(null);
     setSubscriptionName("");
     setSubscriptionUrl("");
@@ -45,5 +54,6 @@ export function useCleanNewSubscriptionIntent({
     setSubscriptionName,
     setSubscriptionUrl,
     shouldStartCleanNewSubscription,
+    shouldStartYamlMode,
   ]);
 }

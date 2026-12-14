@@ -34,16 +34,16 @@ function tool(name: string, method: string, path: string, description: string, .
 
 // Fixed destinations only. Neither client headers nor an arbitrary path enter the app.
 const tools = [
-  tool("list_subscriptions","GET",sub,"List subscriptions including current links and tokens."),
-  tool("create_subscription","POST",sub,"Create a subscription and return its new YAML link. body: name, urls (string array) and/or nodes (parsed node objects), optional config, autoUpdateInterval in seconds. Import URLs first for populated nodes.","body"),
+  tool("list_subscriptions","GET",sub,"List subscriptions including current links, tokens and subscriptionMode (standard or yaml)."),
+  tool("create_subscription","POST",sub,"Create a subscription and return its new YAML link. body: name, urls (string array) and/or nodes (parsed node objects), optional config (supports config.subscriptionMode='yaml' and config.rawYaml), autoUpdateInterval in seconds. Import URLs first for populated nodes unless rawYaml is complete.","body"),
   tool("duplicate_subscription","POST",sub+"/:id/duplicate","Duplicate an existing subscription into a new subscription with a new link. body: {} or { name }.","id","body"),
-  tool("get_subscription","GET",sub+"/:id","Export full subscription JSON including nodes, config, URLs, secrets and version.","id"),
-  tool("update_subscription","PUT",sub+"/:id","Update fields. Preserve untouched config keys when replacing config. Read again on conflict.","id","version","body"),
+  tool("get_subscription","GET",sub+"/:id","Export full subscription JSON including nodes, config (including subscriptionMode and rawYaml), URLs, secrets and version.","id"),
+  tool("update_subscription","PUT",sub+"/:id","Update fields. Preserve untouched config keys when replacing config (supports subscriptionMode='yaml' and rawYaml). Read again on conflict.","id","version","body"),
   tool("delete_subscription","DELETE",sub+"/:id","Permanently delete subscription and invalidate its link.","id"),
   tool("reset_subscription_link","POST",sub+"/:id/reset-link","Invalidate current link and return a new one.","id","token"),
-  tool("get_editor","GET",sub+"/:id/edit","Read editable state, rule order and version.","id"),
-  tool("editor_schema","GET",sub+"/schema","Read supported operation names and argument schemas."),
-  tool("edit_subscription","POST",sub+"/:id/edit","body: mode (preview or apply), operations, optional previewHash on apply. Use version from get_editor.","id","version","body"),
+  tool("get_editor","GET",sub+"/:id/edit","Read editable state (including subscriptionMode and rawYaml), rule order and version.","id"),
+  tool("editor_schema","GET",sub+"/schema","Read supported operation names and argument schemas (including setSubscriptionMode and setRawYaml)."),
+  tool("edit_subscription","POST",sub+"/:id/edit","body: mode (preview or apply), operations (supports setSubscriptionMode / setRawYaml and source operations), optional previewHash on apply. Use version from get_editor.","id","version","body"),
   tool("refresh_subscription","POST",sub+"/:id/refresh","Queue node refresh.","id"),
   tool("refresh_status","GET",sub+"/:id/refresh","Read refresh job.","id","jobId"),
   tool("import_source","POST","/api/source-import","Import source. body: url, optional fetchMode=tunnel, userinfoUrl and userinfoUserAgent.","body"),

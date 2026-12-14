@@ -1,6 +1,7 @@
 import { generateClashYaml } from "@subboost/core/generator";
 import { stripImportedNodeControlFieldsFromList } from "@subboost/core/subscription/imported-node-controls";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
+import { renderRawYamlSubscription } from "@subboost/core/subscription/raw-yaml";
 import type { ParsedNode } from "@subboost/core/types/node";
 import type { ConfigState } from "./definitions";
 
@@ -92,6 +93,17 @@ export function computeGeneratedYamlResult(state: ConfigState): GeneratedYamlRes
 
   try {
     const { effectiveNodes } = resolveNodeNameFilter(state.nodes, state.nodeNameFilter);
+    if (state.subscriptionMode === "yaml") {
+      if (!state.rawYaml.trim()) {
+        return { yaml: "", error: null };
+      }
+      const yaml = renderRawYamlSubscription({
+        rawYaml: state.rawYaml,
+        nodes: stripImportedNodeControlFieldsFromList(effectiveNodes),
+        proxyProviders,
+      });
+      return { yaml, error: null };
+    }
     const hasPreviewContent = effectiveNodes.length > 0 || Boolean(proxyProviders);
     const yaml = generateClashYaml(
       buildGenerateClashYamlOptions(state, proxyProviders, effectiveNodes)

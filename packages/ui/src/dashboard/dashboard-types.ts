@@ -18,6 +18,7 @@ export interface Subscription {
   token: string;
   subscriptionUrl: string;
   isPrimary: boolean;
+  subscriptionMode?: "standard" | "yaml";
   autoUpdateInterval: number | null;
   autoUpdateState: SubscriptionAutoUpdateState;
   smartNodeMatchingEnabled: boolean;

@@ -6,6 +6,11 @@ import {
 import { buildProxyProvidersFromConfig } from "@subboost/core/subscription/proxy-providers";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
 import { reconcileNodeNameReferences } from "@subboost/core/subscription/node-name-references";
+import {
+  renderRawYamlSubscription,
+  resolveRawYaml,
+  resolveSubscriptionMode,
+} from "@subboost/core/subscription/raw-yaml";
 import type { ParsedNode } from "@subboost/core/types/node";
 import type { SubscriptionResponseInfo } from "@subboost/core/subscription/subscription-response-info";
 import type { RefreshNodeSnapshotResult } from "./refresh-node-snapshot";
@@ -80,8 +85,17 @@ export function prepareRefreshCacheResult(params: {
     };
   }
 
+  const isYamlMode = resolveSubscriptionMode(params.config) === "yaml";
+  const rawYaml = resolveRawYaml(params.config);
   const intentionallyEmpty = params.snapshot.authoritativeEmpty && params.snapshot.nodes.length === 0 && !hasProxyProviders;
-  if (nodeNameFilterResult.effectiveCount === 0 && !hasProxyProviders && !intentionallyEmpty) {
+  if (!isYamlMode && nodeNameFilterResult.effectiveCount === 0 && !hasProxyProviders && !intentionallyEmpty) {
+    return {
+      ok: false,
+      reason: "empty_result",
+      ...common,
+    };
+  }
+  if (isYamlMode && !rawYaml.trim()) {
     return {
       ok: false,
       reason: "empty_result",
@@ -89,23 +103,36 @@ export function prepareRefreshCacheResult(params: {
     };
   }
 
-  const refreshedConfig = reconcileNodeNameReferences(
-    {
-      ...params.config,
-      sources: params.snapshot.savedSources,
-    },
-    {
-      nodes: params.snapshot.nodes,
-      renameMap: params.snapshot.renameMap,
-    }
-  );
+  const refreshedConfig = isYamlMode
+    ? {
+        ...params.config,
+        sources: params.snapshot.savedSources,
+      }
+    : reconcileNodeNameReferences(
+        {
+          ...params.config,
+          sources: params.snapshot.savedSources,
+        },
+        {
+          nodes: params.snapshot.nodes,
+          renameMap: params.snapshot.renameMap,
+        }
+      );
 
-  const generatedYaml = intentionallyEmpty ? 'proxies: []\nrules: ["MATCH,REJECT"]\n' : generateClashYaml(
-    buildGenerateOptionsFromConfig(refreshedConfig, {
-      nodes: params.snapshot.nodes,
-      proxyProviders,
-    })
-  );
+  const generatedYaml = isYamlMode
+    ? renderRawYamlSubscription({
+        rawYaml,
+        nodes: params.snapshot.nodes,
+        proxyProviders,
+      })
+    : intentionallyEmpty
+      ? 'proxies: []\nrules: ["MATCH,REJECT"]\n'
+      : generateClashYaml(
+          buildGenerateOptionsFromConfig(refreshedConfig, {
+            nodes: params.snapshot.nodes,
+            proxyProviders,
+          })
+        );
 
   return {
     ok: true,

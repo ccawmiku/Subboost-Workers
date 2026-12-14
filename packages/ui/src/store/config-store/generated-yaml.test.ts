@@ -247,4 +247,28 @@ describe("computeGeneratedYamlResult", () => {
     });
     expect(mocks.generateClashYaml).not.toHaveBeenCalled();
   });
+
+  it("renders YAML-managed subscriptions via renderRawYamlSubscription without calling generateClashYaml", () => {
+    const result = computeGeneratedYamlResult(
+      createState({
+        subscriptionMode: "yaml",
+        rawYaml: `# 托管配置\nmixed-port: 7897\nproxy-groups:\n  - name: "Proxy"\n    type: select\n    include-all-proxies: true\nrules:\n  - "MATCH,Proxy"\n`,
+        nodes: [{ name: "HK-1", type: "trojan", server: "hk.example.com", port: 443, password: "pw" }],
+      })
+    );
+
+    expect(result.error).toBeNull();
+    expect(result.yaml).toContain("# 托管配置");
+    expect(result.yaml).toContain('name: "HK-1"');
+    expect(mocks.generateClashYaml).not.toHaveBeenCalled();
+
+    const invalid = computeGeneratedYamlResult(
+      createState({
+        subscriptionMode: "yaml",
+        rawYaml: "proxies: bad",
+      })
+    );
+    expect(invalid.yaml).toBe("");
+    expect(invalid.error).toContain("proxies 必须是数组");
+  });
 });

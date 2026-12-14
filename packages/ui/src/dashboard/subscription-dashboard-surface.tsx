@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Settings,
   Shield,
+  Terminal,
   Trash2,
 } from "lucide-react";
 
@@ -340,6 +341,7 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
   if (!user) return <LoginPrompt loginHref={adapter.loginHref ?? "/login"} />;
 
   const newSubscriptionHref = adapter.newSubscriptionHref ?? "/?newSubscription=1";
+  const newYamlSubscriptionHref = `${newSubscriptionHref}${newSubscriptionHref.includes("?") ? "&" : "?"}mode=yaml`;
   const editSubscriptionHref = adapter.editSubscriptionHref ?? ((sub: Subscription) => `/?editSubscriptionId=${sub.id}`);
 
   return (
@@ -353,6 +355,12 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
         </div>
         <div className="flex items-center gap-2">
           {adapter.renderHeaderActions?.({ user })}
+          <Button asChild variant="outline" className="gap-2">
+            <Link href={newYamlSubscriptionHref}>
+              <Terminal className="h-4 w-4 text-emerald-500" />
+              新建 YAML 订阅
+            </Link>
+          </Button>
           <Button asChild className="gap-2">
             <Link href={newSubscriptionHref}>
               <Plus className="h-4 w-4" />
@@ -382,12 +390,20 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
               <FileCode className="h-12 w-12 mx-auto text-fg-40 mb-4" />
               <h3 className="text-lg font-medium mb-2">暂无订阅</h3>
               <p className="text-fg-50 mb-4">创建您的第一个订阅配置</p>
-              <Button asChild>
-                <Link href={newSubscriptionHref}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  新建订阅
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button asChild variant="outline">
+                  <Link href={newYamlSubscriptionHref}>
+                    <Terminal className="mr-2 h-4 w-4 text-emerald-500" />
+                    新建 YAML 订阅
+                  </Link>
+                </Button>
+                <Button asChild>
+                  <Link href={newSubscriptionHref}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    新建订阅
+                  </Link>
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
@@ -510,15 +526,28 @@ function SubscriptionRow({
 }) {
   const quotaWarning = buildNodeQuotaWarning(sub.autoUpdateState);
   const quotaDisabled = isNodeQuotaAutoUpdateDisabled(sub.autoUpdateState);
+  const isYamlManaged = sub.subscriptionMode === "yaml";
   return (
     <div data-testid="subscription-row" className="flex flex-col gap-3 p-4 rounded-lg bg-ink/5 border border-ink/10 hover:border-ink/20 transition-colors sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
       <div data-testid="subscription-details" className="flex min-w-0 flex-1 items-start gap-4 sm:basis-64 sm:items-center">
-        <div className="p-2 rounded-lg bg-ink/10">
-          <FileCode className="h-5 w-5 text-primary-500" />
+        <div
+          className={isYamlManaged ? "p-2 rounded-lg bg-emerald-500/15" : "p-2 rounded-lg bg-ink/10"}
+          title={isYamlManaged ? "YAML 托管订阅" : "普通订阅"}
+        >
+          {isYamlManaged ? (
+            <Terminal className="h-5 w-5 text-emerald-500" />
+          ) : (
+            <FileCode className="h-5 w-5 text-primary-500" />
+          )}
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h3 className="min-w-0 flex-1 truncate font-medium">{sub.name}</h3>
+            {isYamlManaged && (
+              <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500">
+                YAML 托管
+              </span>
+            )}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-50">
             <span className="flex items-center gap-1">

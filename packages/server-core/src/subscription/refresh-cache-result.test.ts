@@ -314,4 +314,41 @@ describe("prepareRefreshCacheResult", () => {
       })
     ).toThrow("节点名称过滤配置无效");
   });
+
+  it("renders rawYaml mode with refreshed nodes without falling back to standard proxy-group generator", () => {
+    const rawYaml = `# keep my custom config
+mixed-port: 7897
+proxy-groups:
+  - name: "🎯 全部节点"
+    type: url-test
+    lazy: true
+    include-all-proxies: true
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+rules:
+  - "MATCH,🎯 全部节点"
+`;
+    const result = prepareRefreshCacheResult({
+      config: {
+        subscriptionMode: "yaml",
+        rawYaml,
+      },
+      snapshot: snapshot({ nodes: [node] }),
+      maxNodesPerSubscription: 10,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.generatedYaml).toContain("# keep my custom config");
+    expect(result.generatedYaml).toContain("lazy: true");
+    expect(result.generatedYaml).toContain('name: "node-a"');
+    expect(result.refreshedConfig).toMatchObject({ subscriptionMode: "yaml", rawYaml });
+
+    const yamlOnly = prepareRefreshCacheResult({
+      config: { subscriptionMode: "yaml", rawYaml },
+      snapshot: snapshot({ nodes: [] }),
+      maxNodesPerSubscription: 10,
+    });
+    expect(yamlOnly.ok).toBe(true);
+  });
 });
