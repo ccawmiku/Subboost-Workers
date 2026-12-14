@@ -189,8 +189,7 @@ function formatProxyProvidersLines(providers: Record<string, unknown>): string[]
   return lines;
 }
 
-function insertYamlBlocksPreservingComments(rawYaml: string, blocks: string[]): string | null {
-  if (blocks.length === 0) return rawYaml;
+function insertYamlBlocksPreservingComments(rawYaml: string, blocks: string[]): string {
   const insertion = `${blocks.join("\n\n")}\n\n`;
   const lines = rawYaml.split(/\r?\n/);
 
@@ -392,15 +391,13 @@ export function renderRawYamlSubscription(options: {
       blocks.push(formatProxySectionLines(importedProxies).join("\n"));
     }
     const candidate = insertYamlBlocksPreservingComments(options.rawYaml, blocks);
-    if (candidate !== null) {
-      try {
-        const verified = loadMihomoYaml(candidate);
-        if (isPlainObject(verified)) {
-          return candidate;
-        }
-      } catch {
-        // 若原文结构（如流式根对象或尾部内容）导致插入后不合法，回退到合并序列化路径
+    try {
+      const verified = loadMihomoYaml(candidate);
+      if (isPlainObject(verified)) {
+        return candidate;
       }
+    } catch {
+      // 若原文结构（如流式根对象或尾部内容）导致插入后不合法，回退到合并序列化路径
     }
   }
 
@@ -411,9 +408,7 @@ export function renderRawYamlSubscription(options: {
 
   let entries = Object.entries(parsed).map(([key, value]): [string, unknown] => {
     if (key === "proxies") return [key, mergedProxies];
-    if (key === "proxy-providers" && (hasExistingProvidersKey || hasExternalProviders)) {
-      return [key, mergedProviders];
-    }
+    if (key === "proxy-providers") return [key, mergedProviders];
     return [key, value];
   });
 
@@ -424,14 +419,5 @@ export function renderRawYamlSubscription(options: {
     entries = insertEntryBefore(entries, "proxies", mergedProxies, ["proxy-groups", "rule-providers", "rules"]);
   }
 
-  const output = serializeMihomoConfigObject(Object.fromEntries(entries));
-  try {
-    const verified = loadMihomoYaml(output);
-    if (!isPlainObject(verified)) {
-      throw new Error("生成的 YAML 根结构不是对象");
-    }
-  } catch (error) {
-    throw new Error(`YAML 合并后校验失败：${formatRawYamlParseError(error)}`);
-  }
-  return output;
+  return serializeMihomoConfigObject(Object.fromEntries(entries));
 }

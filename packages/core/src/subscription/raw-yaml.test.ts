@@ -222,5 +222,44 @@ rules:
     expect(hasRawYamlUsableProxiesOrProviders("- a")).toBe(false);
     expect(hasRawYamlUsableProxiesOrProviders("dns: [broken")).toBe(false);
     expect(hasRawYamlUsableProxiesOrProviders("proxy-providers:\n  p1: {type: http}\n")).toBe(true);
+
+    // 覆盖已有 proxy-providers + 导入节点合并插入 proxies（且无 anchors 时直接走合并路径）
+    const providersWithImportedNodes = renderRawYamlSubscription({
+      rawYaml: "mixed-port: 7897\nproxy-providers:\n  inline_p: {type: http, url: https://a.example.com, path: ./a.yaml}\nrules:\n  - \"MATCH,DIRECT\"\n",
+      nodes: [vlessNode],
+      proxyProviders: {
+        ext_p: { type: "http", url: "https://b.example.com", path: "./b.yaml" },
+      },
+    });
+    expect(providersWithImportedNodes).toContain("proxies:");
+    expect(providersWithImportedNodes).toContain("ext_p:");
+    expect(providersWithImportedNodes).toContain("inline_p:");
+
+    // 覆盖仅含 proxy-providers 的外部源注入（无 proxy-groups 且无 --- 时插在头部）
+    const providerInjectedTop = renderRawYamlSubscription({
+      rawYaml: "\n\nmixed-port: 7897\nrules:\n  - \"MATCH,DIRECT\"",
+      nodes: [],
+      proxyProviders: {
+        ext_only: { type: "http", url: "https://c.example.com", path: "./c.yaml" },
+      },
+    });
+    expect(providerInjectedTop).toContain("proxy-providers:");
+    expect(providerInjectedTop).toContain("ext_only:");
+
+    // 覆盖 stripProxiesFromYaml 回退重新序列化路径（root 为 flow mapping 时）
+    const strippedFlow = stripProxiesFromYaml("{mixed-port: 7897, proxies: [{name: N1, type: ss, server: 1.1.1.1, port: 443}]}");
+    expect(strippedFlow).toContain("mixed-port: 7897");
+    expect(strippedFlow).not.toContain("proxies:");
+
+    // 覆盖 duplicate manual node 与 non-string node.name 分支
+    const dupManual = renderRawYamlSubscription({
+      rawYaml: "mixed-port: 7897\nproxies:\n  - {name: Manual-A, type: ss, server: 1.1.1.1, port: 80}\n  - {name: Manual-A, type: ss, server: 2.2.2.2, port: 80}\n  - {type: direct}\n",
+      nodes: [
+        { name: 123 as unknown as string, type: "ss", server: "s1.example.com", port: 443, cipher: "aes-128-gcm", password: "p" } as ParsedNode,
+        vlessNode,
+      ],
+    });
+    expect(dupManual).toContain("Manual-A");
+    expect(dupManual).toContain("123");
   });
 });
