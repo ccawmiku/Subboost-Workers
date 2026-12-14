@@ -79,7 +79,6 @@ type Props = {
   generatedYamlError: string | null;
   subscriptionMode?: SubscriptionMode;
   rawYaml?: string;
-  onSubscriptionModeChange?: (mode: SubscriptionMode) => void;
   onRawYamlChange?: (yaml: string) => void;
   configLoading: boolean;
   hasValidSources: boolean;
@@ -114,7 +113,6 @@ export function HomeLayout({
   generatedYamlError,
   subscriptionMode = "standard",
   rawYaml = "",
-  onSubscriptionModeChange,
   onRawYamlChange,
   configLoading,
   hasValidSources,
@@ -147,16 +145,10 @@ export function HomeLayout({
     : (previewTab === "yaml" ? "yaml" : "visual");
 
   const handleConfigTabChange = React.useCallback((value: string) => {
-    const nextMode: ProductMode =
-      value === "yaml" ? "yaml" : value === "advanced" ? "advanced" : "quick";
-    if (nextMode === "yaml") {
-      onSubscriptionModeChange?.("yaml");
-    } else {
-      setStandardConfigTab(nextMode);
-      onSubscriptionModeChange?.("standard");
-    }
+    const nextMode: "quick" | "advanced" = value === "advanced" ? "advanced" : "quick";
+    setStandardConfigTab(nextMode);
     interactions.modeChanged?.({ mode: nextMode });
-  }, [interactions, onSubscriptionModeChange]);
+  }, [interactions]);
 
   const handleTemplateUploadOpen = React.useCallback(() => {
     onTemplateUploadOpen?.();
@@ -198,80 +190,43 @@ export function HomeLayout({
             showAiColumn ? "lg:col-span-4 xl:col-span-4" : "lg:col-span-6 xl:col-span-6"
           } flex flex-col gap-3 min-h-0 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
         >
-          <Tabs
-            value={configTab}
-            onValueChange={handleConfigTabChange}
-            className={`flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
-          >
+          {isYamlMode ? (
             <Card className={`w-full flex flex-col overflow-visible lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
               <CardHeader className="pb-3 flex-shrink-0">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <CardTitle className="text-base lg:text-lg flex items-center gap-2 min-w-0">
-                    <Settings2 className="h-5 w-5 text-indigo-400" />
-                    <span className="shrink-0">配置生成器</span>
-                    {isLoadingEditingSubscription && editSubscriptionId && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        加载订阅中...
+                <CardTitle className="text-base lg:text-lg flex items-center gap-2 min-w-0">
+                  <Terminal className="h-5 w-5 text-emerald-500 shrink-0" />
+                  <span className="shrink-0">YAML 托管订阅</span>
+                  {isLoadingEditingSubscription && editSubscriptionId && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      加载订阅中...
+                    </span>
+                  )}
+                  {editingSubscription && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90 min-w-0">
+                      <span className="shrink-0">编辑中</span>
+                      <span className="max-w-[10rem] sm:max-w-[16rem] truncate">
+                        {editingSubscription.name}
                       </span>
-                    )}
-                    {editingSubscription && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90 min-w-0">
-                        <span className="shrink-0">编辑中</span>
-                        <span className="max-w-[10rem] sm:max-w-[16rem] truncate">
-                          {editingSubscription.name}
-                        </span>
-                      </span>
-                    )}
-                  </CardTitle>
-                  <TabsList className={cn(artisticTabsListClassName, "self-start flex-wrap")}>
-                    <TabsTrigger value="quick" className={cn(artisticTabsTriggerClassName, "min-w-[6rem]")}>
-                      <Zap className={artisticTabsIconClassName} />
-                      快捷模式
-                    </TabsTrigger>
-                    <TabsTrigger value="advanced" className={cn(artisticTabsTriggerClassName, "min-w-[6rem]")}>
-                      <Settings2 className={artisticTabsIconClassName} />
-                      高级模式
-                    </TabsTrigger>
-                    <TabsTrigger value="yaml" className={cn(artisticTabsTriggerClassName, "min-w-[6.25rem]")}>
-                      <Terminal className={artisticTabsIconClassName} />
-                      YAML 托管
-                    </TabsTrigger>
-                  </TabsList>
-                </div>
+                    </span>
+                  )}
+                </CardTitle>
               </CardHeader>
               <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
-                <TabsContent
-                  value="quick"
-                  className="mt-0 flex flex-col data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:pr-1"
-                >
-                  <QuickMode templateUpload={templateUpload} />
-                </TabsContent>
-                <TabsContent
-                  value="advanced"
-                  className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:pr-1"
-                >
-                  <AdvancedMode />
-                </TabsContent>
-                <TabsContent
-                  value="yaml"
-                  className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:pr-1"
-                >
-                  <div className="flex flex-col gap-3 pb-2">
-                    <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-fg-60">
-                      YAML 托管模式：此处仅管理节点导入（支持 Worker 直连 / Tunnel 拉取），导入的节点会自动写入输出配置的
-                      <code className="mx-1 font-mono text-emerald-500">proxies</code>
-                      段；基础/DNS、代理组与分流规则完全由右侧 YAML 或 MCP 直接控制。
-                    </div>
-                    <InputSection isExpanded onToggle={() => {}} />
+                <div className="flex flex-col gap-3 pb-2 lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:px-6">
+                  <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-fg-60">
+                    YAML 托管模式：此处仅管理节点导入（支持 Worker 直连 / Tunnel 拉取），导入的节点会自动写入输出配置的
+                    <code className="mx-1 font-mono text-emerald-500">proxies</code>
+                    段；基础/DNS、代理组与分流规则完全由右侧 YAML 或 MCP 直接控制。
                   </div>
-                </TabsContent>
+                  <InputSection isExpanded onToggle={() => {}} />
+                </div>
               </CardContent>
               <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
                 <Button
                   className="h-10"
                   onClick={() => handleGenerate(configTab)}
-                  disabled={configLoading || (isYamlMode ? !hasValidSources && !rawYaml.trim() : !hasValidSources)}
+                  disabled={configLoading || (!hasValidSources && !rawYaml.trim())}
                 >
                   {configLoading ? (
                     <>
@@ -285,22 +240,96 @@ export function HomeLayout({
                     </>
                   )}
                 </Button>
-                {templateUpload && (
+              </CardFooter>
+            </Card>
+          ) : (
+            <Tabs
+              value={standardConfigTab}
+              onValueChange={handleConfigTabChange}
+              className={`flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
+            >
+              <Card className={`w-full flex flex-col overflow-visible lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
+                <CardHeader className="pb-3 flex-shrink-0">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <CardTitle className="text-base lg:text-lg flex items-center gap-2 min-w-0">
+                      <Settings2 className="h-5 w-5 text-indigo-400" />
+                      <span className="shrink-0">配置生成器</span>
+                      {isLoadingEditingSubscription && editSubscriptionId && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          加载订阅中...
+                        </span>
+                      )}
+                      {editingSubscription && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90 min-w-0">
+                          <span className="shrink-0">编辑中</span>
+                          <span className="max-w-[10rem] sm:max-w-[16rem] truncate">
+                            {editingSubscription.name}
+                          </span>
+                        </span>
+                      )}
+                    </CardTitle>
+                    <TabsList className={cn(artisticTabsListClassName, "self-start flex-wrap")}>
+                      <TabsTrigger value="quick" className={cn(artisticTabsTriggerClassName, "min-w-[6rem]")}>
+                        <Zap className={artisticTabsIconClassName} />
+                        快捷模式
+                      </TabsTrigger>
+                      <TabsTrigger value="advanced" className={cn(artisticTabsTriggerClassName, "min-w-[6rem]")}>
+                        <Settings2 className={artisticTabsIconClassName} />
+                        高级模式
+                      </TabsTrigger>
+                    </TabsList>
+                  </div>
+                </CardHeader>
+                <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
+                  <TabsContent
+                    value="quick"
+                    className="mt-0 flex flex-col data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:pr-1"
+                  >
+                    <QuickMode templateUpload={templateUpload} />
+                  </TabsContent>
+                  <TabsContent
+                    value="advanced"
+                    className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:pr-1"
+                  >
+                    <AdvancedMode />
+                  </TabsContent>
+                </CardContent>
+                <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
                   <Button
-                    asChild
+                    className="h-10"
+                    onClick={() => handleGenerate(configTab)}
+                    disabled={configLoading || !hasValidSources}
+                  >
+                    {configLoading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        处理中...
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="h-4 w-4 mr-2" />
+                        生成配置
+                      </>
+                    )}
+                  </Button>
+                  {templateUpload && (
+                    <Button
+                      asChild
                       variant="outline"
                       className="h-10 gap-2"
                       onClick={templateUpload.onOpen}
-                  >
-                    <Link href={templateUpload.href}>
-                      <Upload className="h-4 w-4" />
-                      上传模板
-                    </Link>
-                  </Button>
-                )}
-              </CardFooter>
-            </Card>
-          </Tabs>
+                    >
+                      <Link href={templateUpload.href}>
+                        <Upload className="h-4 w-4" />
+                        上传模板
+                      </Link>
+                    </Button>
+                  )}
+                </CardFooter>
+              </Card>
+            </Tabs>
+          )}
         </div>
 
         {/* Middle Column - Preview */}
